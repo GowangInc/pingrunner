@@ -1,27 +1,15 @@
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id);
-  const icon = (name, cls = '') => `<svg aria-hidden="true" class="icon ${cls}"><use href="#i-${name}"/></svg>`;
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
-  const btn = (act, text, value = '', cls = 'raised', label = '') => `<button type="button" class="${cls}" data-act="${act}" data-val="${esc(value)}"${label ? ` aria-label="${esc(label)}"` : ''}>${text}</button>`;
-  const mini = (type, title) => `<span class="caption">${icon(type,'cyan')}${title}</span>`;
-  const regions = {US:'United States',HK:'Hong Kong',JP:'Japan',SG:'Singapore',GB:'United Kingdom',TW:'Taiwan',KR:'South Korea'};
-  const flag = code => `<span aria-label="${regions[code]}" role="img" class="flag ${code}">${['US','HK','SG','GB','JP'].includes(code)?'':code}</span>`;
   const dots = online => `<span aria-hidden="true" class="taildots ${online?'':'lost'}">${'<i></i>'.repeat(9)}</span>`;
-  const signal = ms => `<span aria-hidden="true" class="signal">${[0,1,2,3].map(i=>`<i class="${i>(ms>170?1:ms>100?2:3)?'weak':''}"></i>`).join('')}</span>`;
   const appIcons = ['ChatGPT','YouTube','WeChat','Plex'];
   const appIcon = app => appIcons.includes(app) ? `<span aria-hidden="true" class="app-icon a${appIcons.indexOf(app)}"></span>` : `<span class="app-badge">${icon('routes')}</span>`;
   const phoneOnly = /Android|iPhone/i.test(navigator.userAgent);
   const compact = phoneOnly || innerWidth < 500;
   window.phoneLayout = compact || location.hash === '#phone';
   document.body.classList.toggle('phone',window.phoneLayout);
-  const sections = ['Servers','Routes','Activity','Settings'];
-  const modes = ['Selective','Smart','Global'];
   const coverage = {proxy:'System proxy',tun:'Device tunnel',android:'Device VPN'};
-  const kinds = {app:'Application',domain:'Exact domain',suffix:'Domain and subdomains',cidr:'IP network (CIDR)'};
   const modeText = {Selective:'Other internet traffic goes direct.', Smart:'Other traffic follows provider rules.', Global:'Public overrides pause. Bypasses stay.'};
   const aboutText = 'An offline simulation with fictional servers, apps and measurements. It sends no traffic and changes no network settings. Changes only last until you reload.';
-  const dialog = $('dialog');
   let page = phoneLayout ? 'Routes' : 'Servers';
   let state, rev = 0, all = false, phrase = '', filtering = false, order = 0;
   let selectedFlow, returnFocus, toastTimer, startTime = Date.now();
@@ -139,7 +127,6 @@
         <button data-act="star" data-val="${s.id}" class="star ${s.favorite?'starred':''}" title="${esc(why)}" aria-label="${esc(s.name+': '+why)}" ${s.exclusion?'disabled':''} aria-pressed="${s.favorite}">${icon(s.exclusion?'lock':'star')}</button></div>`;
     }).join('') || `<div class="empty">${phrase?'No servers match this search.':'No favorites yet. Choose a region or star an individual server.'}<br>${btn('all','View all servers')}</div>`;
   }
-  function heading(title,action) { return `<div class="heading"><h2>${title}</h2><span class="groove"></span>${action}</div>`; }
   function routes() {
     const suspended=r=>state.mode==='Global' && !['direct','reject'].includes(r.via);
     $('page').innerHTML=heading('APP ROUTES',btn('add',icon('plus')+'Add route','','raised primary'))+

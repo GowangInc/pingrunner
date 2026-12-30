@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; img-src data:; style-src 'sha256-STYLE_HASH'; script-src 'sha256-SCRIPT_HASH' 'wasm-unsafe-eval'">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#161629">
-<title>Pingrunner · Offline Demo</title>
+<title>Pingrunner</title>
 <link rel="icon" href="data:image/png;base64,ICON_DATA">
 <style>STYLE_DATA</style>
 </head>
@@ -33,11 +33,11 @@
 <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M10 18h4"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l5 3"/></symbol>
 </defs></svg>
-<main id="case" aria-label="Pingrunner offline routing demo">
-  <header class="titlebar"><span class="chev" aria-hidden="true">≫</span><b>PINGRUNNER</b><span class="groove"></span><button id="about" data-act="about">OFFLINE DEMO</button><button id="layout" data-act="layout" aria-label="Change preview device"></button></header>
+<main id="case" aria-label="Pingrunner">
+  <header class="titlebar"><span class="chev" aria-hidden="true">≫</span><b>PINGRUNNER</b><span class="groove"></span><button id="about" data-act="about">ABOUT</button><button id="layout" data-act="layout" aria-label="Change preview device"></button></header>
   <img class="banner" src="data:image/png;base64,BANNER_DATA" alt="Pingrunner · VPN and route control">
-  <div id="loading" role="status">Starting the offline route planner…</div>
-  <section id="status" class="screen" aria-label="Simulated network status" hidden></section>
+  <div id="loading" role="status">Starting Pingrunner…</div>
+  <section id="status" class="screen" aria-label="Network status" hidden></section>
   <section id="modes" class="bar" aria-label="Routing mode" hidden></section>
   <section id="page" aria-label="Controls" hidden></section>
   <aside id="strip" class="inset" hidden></aside>
@@ -45,6 +45,6 @@
   <div id="announce" role="status" aria-live="polite"></div>
 </main>
 <dialog id="dialog" aria-labelledby="title"><div class="dialog-top"><span class="chev" aria-hidden="true">≫</span><h2 id="title"></h2><span class="groove"></span><button data-act="close" aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="body"></div></dialog>
-<noscript>Enable JavaScript to use the local route planner.</noscript>
+<noscript>Enable JavaScript to use Pingrunner.</noscript>
 <script>SCRIPT_DATA</script>
 </body></html>

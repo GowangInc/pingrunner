@@ -37,9 +37,21 @@ func VergeDir() (string, error) {
 // Discover only considers the selected local profile, never backups or other applications.
 // The refresh credential is deliberately not included in the result.
 func Discover(dir string) (Source, error) {
+	var result Source
+	err := WithSelected(dir, func(f io.Reader, link string) error {
+		inv, err := policy.Inspect(f)
+		result = Source{Inventory: inv, Refreshable: link != ""}
+		return err
+	})
+	return result, err
+}
+
+// WithSelected is the native import boundary. Only the selected regular
+// file and its HTTPS refresh link may be consumed by the caller.
+func WithSelected(dir string, consume func(io.Reader, string) error) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return Source{}, policy.ErrProfile
+		return policy.ErrProfile
 	}
 	defer root.Close()
 	read := func(name string) (io.ReadCloser, error) {
@@ -51,12 +63,12 @@ func Discover(dir string) (Source, error) {
 	}
 	index, err := read("profiles.yaml")
 	if err != nil {
-		return Source{}, policy.ErrProfile
+		return policy.ErrProfile
 	}
 	defer index.Close()
 	node, err := policy.Document(index)
 	if err != nil {
-		return Source{}, err
+		return err
 	}
 	var manifest struct {
 		Current string `yaml:"current"`
@@ -68,29 +80,30 @@ func Discover(dir string) (Source, error) {
 		} `yaml:"items"`
 	}
 	if node.Decode(&manifest) != nil || manifest.Current == "" {
-		return Source{}, policy.ErrProfile
+		return policy.ErrProfile
 	}
 	var name string
-	var refresh bool
+	var link string
 	for _, item := range manifest.Items {
 		if item.UID != manifest.Current {
 			continue
 		}
 		if name != "" || !profileFile.MatchString(item.File) || item.Type != "remote" && item.Type != "local" {
-			return Source{}, policy.ErrProfile
+			return policy.ErrProfile
 		}
 		name = item.File
 		u, err := url.Parse(item.Link)
-		refresh = item.Type == "remote" && err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
+		if item.Type == "remote" && err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil {
+			link = item.Link
+		}
 	}
 	if name == "" {
-		return Source{}, policy.ErrProfile
+		return policy.ErrProfile
 	}
 	f, err := read(filepath.Join("profiles", name))
 	if err != nil {
-		return Source{}, policy.ErrProfile
+		return policy.ErrProfile
 	}
 	defer f.Close()
-	inv, err := policy.Inspect(f)
-	return Source{Inventory: inv, Refreshable: refresh}, err
+	return consume(f, link)
 }

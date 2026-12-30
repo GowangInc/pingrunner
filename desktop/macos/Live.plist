@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Pingrunner</string>
+<key>CFBundleIdentifier</key><string>org.pingrunner.desktop</string>
+<key>CFBundleDisplayName</key><string>Pingrunner</string>
+<key>CFBundleName</key><string>Pingrunner</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundleIconFile</key><string>Runner</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

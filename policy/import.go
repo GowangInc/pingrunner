@@ -111,7 +111,7 @@ func cleanLabel(s string) bool {
 	return len(s) > 0 && len(s) <= 256 && strings.TrimSpace(s) == s && !strings.Contains(s, ",") && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Cf) }) < 0
 }
 
-func publicHost(s string) bool {
+func PublicHost(s string) bool {
 	if addr, err := netip.ParseAddr(s); err == nil {
 		return (Network{}).classify("", addr) == ""
 	}
@@ -128,7 +128,35 @@ func (e entry) identity() string {
 	return hex.EncodeToString(h[:16])
 }
 
+// Transport is native-only. The web view gets Server, never a Transport.
+type Transport struct {
+	entry      `json:"-"`
+	Credential string `json:"-"`
+}
+
+type Profile struct {
+	Inventory
+	Nodes    map[string]Transport `json:"-"`
+	Provider []Rule               `json:"-"`
+}
+
 func Inspect(reader io.Reader) (Inventory, error) {
+	return parse(reader, nil)
+}
+
+// OpenProfile compiles only supported proxy fields and rules. Client settings
+// (listeners, DNS, sniffing and test URLs) never become engine configuration.
+func OpenProfile(reader io.Reader) (Profile, error) {
+	p := Profile{Nodes: make(map[string]Transport)}
+	inv, err := parse(reader, &p)
+	if err != nil {
+		return Profile{}, err
+	}
+	p.Inventory = inv
+	return p, nil
+}
+
+func parse(reader io.Reader, live *Profile) (Inventory, error) {
 	doc, err := Document(reader)
 	if err != nil {
 		return Inventory{}, err
@@ -158,10 +186,10 @@ func Inspect(reader io.Reader) (Inventory, error) {
 	for _, n := range root["proxies"].Content {
 		m, err := fields(n, "name type server port password sni fingerprint client-fingerprint alpn skip-cert-verify udp min-idle-session rate")
 		var e entry
-		if err != nil || m["password"] == nil || m["password"].Tag != "!!str" || m["password"].Value == "" || n.Decode(&e) != nil || !cleanLabel(e.Name) || known[e.Name] || !publicHost(e.Endpoint) || e.Port == 0 || e.MinIdle < 0 || e.Protocol != "trojan" && e.Protocol != "anytls" {
+		if err != nil || m["password"] == nil || m["password"].Tag != "!!str" || m["password"].Value == "" || n.Decode(&e) != nil || !cleanLabel(e.Name) || known[e.Name] || !PublicHost(e.Endpoint) || e.Port == 0 || e.MinIdle < 0 || e.Protocol != "trojan" && e.Protocol != "anytls" {
 			return Inventory{}, ErrProfile
 		}
-		if e.SNI != "" && !publicHost(e.SNI) {
+		if e.SNI != "" && !PublicHost(e.SNI) {
 			return Inventory{}, ErrProfile
 		}
 		if e.Fingerprint != "" {
@@ -177,6 +205,12 @@ func Inspect(reader io.Reader) (Inventory, error) {
 		rate, reason := Billing(e.Name, e.Rate)
 		id := e.identity()
 		ids[id]++
+		if live != nil {
+			if len(inv.Servers) >= 512 || len(e.ALPN) > 16 || e.MinIdle > 16 {
+				return Inventory{}, ErrProfile
+			}
+			live.Nodes[id] = Transport{e, m["password"].Value}
+		}
 		inv.Servers = append(inv.Servers, Server{ID: id, Name: e.Name, Protocol: e.Protocol, Region: RegionHint(e.Name), Rate: rate, Exclusion: reason})
 	}
 	groups := make(map[string]group)
@@ -188,7 +222,7 @@ func Inspect(reader io.Reader) (Inventory, error) {
 		}
 		if g.Type == "url-test" {
 			u, err := url.Parse(g.URL)
-			if err != nil || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") || !publicHost(u.Hostname()) {
+			if err != nil || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") || !PublicHost(u.Hostname()) {
 				return Inventory{}, ErrProfile
 			}
 		}
@@ -227,14 +261,39 @@ func Inspect(reader io.Reader) (Inventory, error) {
 			return Inventory{}, ErrProfile
 		}
 	}
+	targets := map[string]string{"DIRECT": Direct, "REJECT": Reject, "REJECT-DROP": Reject}
 	for i := range inv.Servers {
 		s := &inv.Servers[i]
 		s.Eligible = auto[s.Name]
 		if ids[s.ID] > 1 {
 			inv.Collisions++
+			if live != nil {
+				delete(live.Nodes, s.ID)
+			}
 			s.ID = ""
 			s.Exclusion = "Ambiguous server identity. Choose a unique entry."
+			targets[s.Name] = Reject
+		} else {
+			targets[s.Name] = "server:" + s.ID
 		}
+	}
+	if live != nil {
+		// Keep the first choice of nested provider selectors, including
+		// DIRECT and REJECT. Pingrunner owns the automatic pool, not the
+		// provider's URL or an unfiltered fallback to the whole inventory.
+		for name := range groups {
+			next := name
+			for targets[next] == "" {
+				g := groups[next]
+				if g.Type == "url-test" {
+					targets[next] = Default
+					break
+				}
+				next = g.Members[0]
+			}
+			targets[name] = targets[next]
+		}
+		live.Provider = make([]Rule, 0, len(root["rules"].Content))
 	}
 	for i, n := range root["rules"].Content {
 		if n.Tag != "!!str" {
@@ -267,6 +326,28 @@ func Inspect(reader io.Reader) (Inventory, error) {
 			default:
 				return Inventory{}, ErrProfile
 			}
+		}
+		if live != nil {
+			r := Rule{Kind: "match", Via: targets[a[1]]}
+			if !last {
+				r.Via, r.Match, r.NoResolve = targets[a[2]], strings.ToLower(a[1]), len(a) == 4
+				switch a[0] {
+				case "DOMAIN":
+					r.Kind = "domain"
+				case "DOMAIN-SUFFIX":
+					r.Kind = "suffix"
+				case "DOMAIN-KEYWORD":
+					r.Kind = "keyword"
+				case "IP-CIDR", "IP-CIDR6":
+					r.Kind = "cidr"
+				case "GEOIP":
+					if r.Match != "cn" {
+						return Inventory{}, ErrProfile
+					}
+					r.Kind = "geoip"
+				}
+			}
+			live.Provider = append(live.Provider, r)
 		}
 		inv.Rules++
 	}

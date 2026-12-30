@@ -79,7 +79,7 @@ func launch(t *testing.T) Start {
 				// Mihomo accepts sockets before it starts routing. Require the
 				// loopback observer's reply before counting any test traffic.
 				if port == clientPort {
-					if via, err := exchange(local, false); err == nil && via == policy.Direct {
+					if via, err := exchange(clientPort, local, false); err == nil && via == policy.Direct {
 						return p, nil
 					}
 					continue

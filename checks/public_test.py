@@ -57,6 +57,16 @@ def exercise(directory):
     for name, value, ok in [('demo.html',b'example',True),('demo.html',MARKER,False),('demo.html',MARKER.decode().encode('utf-16le'),False),('../escape',b'example',False),('signer.jks', b'example', False)]:
         out.write_bytes(zip_of('phone.apk',zip_of(name, value)))
         check('package',ok,out)
+    # Packed public identifiers must not mask a real finding in the same program.
+    program = b'\x7fELF\xff Go buildinf:' + b'sk-' + b'ecdsa-sha2-nistp256' + b'@openssh.com'
+    for content, ok in [(program, True), (program + MARKER, False),
+                        (program + b'\0' + MARKER.decode().encode('utf-16be'), False),
+                        (program + b', pass' + b'word=fabricated_only', False),
+                        (program + b'fd7a:115c:a1e0:' + b':531', False),
+                        (program + b'https://example.invalid/?' + b'token=fabricated_only', False),
+                        (b'dex\n039\0\tPassword:\0\x0cPeerAPIName:\0', True)]:
+        out.write_bytes(zip_of('phone.apk', zip_of('classes.dex', content)))
+        check('package', ok, out)
     # The encoded program contains a key-like run; the decoded program is clean.
     wasm = b'\0asm\x01\0\0\0\0' + base64.b64decode(b'AK' + b'IA' + b'A'*16)
     for payload, suffix, ok in [(wasm, b'', True), (wasm + MARKER, b'', False),

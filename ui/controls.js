@@ -1,0 +1,14 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const icon = (name, cls = '') => `<svg aria-hidden="true" class="icon ${cls}"><use href="#i-${name}"/></svg>`;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+const btn = (act, text, value = '', cls = 'raised', label = '') => `<button type="button" class="${cls}" data-act="${act}" data-val="${esc(value)}"${label ? ` aria-label="${esc(label)}"` : ''}>${text}</button>`;
+const mini = (type, title) => `<span class="caption">${icon(type,'cyan')}${title}</span>`;
+const regions = {US:'United States',HK:'Hong Kong',JP:'Japan',SG:'Singapore',GB:'United Kingdom',TW:'Taiwan',KR:'South Korea'};
+const flag = code => regions[code] ? `<span aria-label="${regions[code]}" role="img" class="flag ${code}">${['US','HK','SG','GB','JP'].includes(code)?'':code}</span>` : icon('global','small dim');
+const signal = ms => `<span aria-hidden="true" class="signal">${[0,1,2,3].map(i=>`<i class="${i>(ms>170?1:ms>100?2:3)?'weak':''}"></i>`).join('')}</span>`;
+const sections = ['Servers','Routes','Activity','Settings'];
+const modes = ['Selective','Smart','Global'];
+const kinds = {app:'Application',domain:'Exact domain',suffix:'Domain and subdomains',cidr:'IP network (CIDR)'};
+const dialog = $('dialog');
+const heading = (title,action) => `<div class="heading"><h2>${title}</h2><span class="groove"></span>${action}</div>`;

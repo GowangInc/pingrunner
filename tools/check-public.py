@@ -16,7 +16,7 @@ LIMIT = 256 * 1024 * 1024
 # Keep diagnostics value-free: even a file name can disclose a profile or account.
 PRIVATE = re.compile(rb'''(?ix)
     -----BEGIN\s+(?:[A-Z0-9]+\s+)*PRIVATE\s+KEY-----
-    |(?:https?|ss|trojan|anytls|vmess|vless)://[^\s<>"']*(?:@|[?&](?:token|auth|key|secret|sub|access_token)=|/sub(?:scribe|scription)?/[^\s]{10,})
+    |(?:https?|ss|trojan|anytls|vmess|vless)://[^\x00-\x20\x7f<>"']*(?:@|[?&](?:token|auth|key|secret|sub|access_token)=|/sub(?:scribe|scription)?/[^\s]{10,})
     |(?:trojan|vmess|vless|ss|anytls)://[\w+/=-]{8,}
     |(?:^|[\r\n,{\s])['"]?(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?key|secret)['"]?\s*[:=]\s*['"]?[a-z0-9_+/.=-]{8,}
     |(?:ghp_|github_pat_|tskey-|sk-(?:proj-)?|AKIA)[a-zA-Z0-9_-]{16,}
@@ -32,11 +32,33 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def scan(data):
+# Go packs unrelated literals back to back, without terminators. Recognize
+# only public protocol names and reviewed adjacent library literals in Go
+# executables. Never exempt a binary, an arbitrary token or a whole line.
+GO_LITERALS = re.compile(rb'''(?x)
+    sk-(?:ecdsa-sha2-nistp256|ssh-ed25519)(?:-cert-v01)?@openssh\.com
+    |apply-disk-config|tskey-client- tailscale-cli
+    |decoding\ wrapped\ auth-key:\ signature(?:\ decode)?:\ %v
+    |\.mullvad\.ts\.net\.|fd7a:115c:a1e0: :53(?![0-9a-fA-F:])
+    |geoip6/users/
+    |splice\ read,\ password[=] postquantum
+    |hijack\ conn,\ password[=] aes-128-gcmaes-192-gcmaes-256-gcm
+''')
+# A DEX string terminator followed by the next string's length is not a
+# UTF-16 character. Decode only actual runs of interleaved ASCII and NUL.
+WIDE = re.compile(rb'(?:[\t\r\n -~]\x00){7,}[\t\r\n -~]?')
+
+
+def scan(data, *, executable=False):
     require(len(data) <= LIMIT, 'size limit')
-    # UTF-16 strings can occur in compiled application resources.
-    for content in (data, data.replace(b'\0', b'') if b'\0' in data else b''):
-        require(not PRIVATE.search(content), 'sensitive content')
+    if executable and not data.startswith(b'dex\n') and b'\xff Go buildinf:' in data:
+        data = GO_LITERALS.sub(b'\0', data)
+    require(not PRIVATE.search(data), 'sensitive content')
+    if executable:
+        for text in WIDE.finditer(data):
+            require(not PRIVATE.search(text[0].replace(b'\0', b'')), 'sensitive content')
+    elif b'\0' in data:
+        require(not PRIVATE.search(data.replace(b'\0', b'')), 'sensitive content')
 
 
 # Scan embedded programs and images as bytes. Base64 runs in real Wasm can
@@ -92,7 +114,7 @@ def archive(name, data, depth=0, budget=None):
         require(not name.endswith(('.apk', '.zip', '.aar', '.jar')), 'unreadable archive')
         if p.suffix.lower() == '.html':
             data = EMBEDDED.sub(inspect_embed, data)
-        scan(data)
+        scan(data, executable=data.startswith((b'\x7fELF', b'\xca\xfe\xba\xbe', b'\xcf\xfa\xed\xfe', b'dex\n')))
 
 
 def git(*args, input=None):

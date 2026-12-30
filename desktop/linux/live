@@ -1,0 +1,388 @@
+#!/usr/bin/python3 -I
+import base64
+import fcntl
+import json
+import os
+from pathlib import Path
+import queue
+import signal
+import stat
+import subprocess
+import tempfile
+import threading
+from urllib.parse import urlsplit
+
+import gi
+
+gi.require_version('Gtk', '3.0')
+gi.require_version('WebKit2', '4.1')
+from gi.repository import Gdk, GLib, Gtk, WebKit2
+
+ASSETS = Path(__file__).resolve().parent
+PAGE = (ASSETS / 'Pingrunner.html').as_uri()
+OPS = {'state', 'preview', 'apply', 'cancel', 'explain', 'test', 'auto', 'start', 'stop', 'refresh', 'file', 'link', 'verge'}
+MAX_REQUEST = 16 * 1024
+MAX_SNAPSHOT = 5 * 1024 * 1024 - 128
+MAX_REPLY = 6 * 1024 * 1024
+MAX_FILE = 2 * 1024 * 1024
+SESSION = 'Secure storage is unavailable. Changes will last only until you quit. Existing data will not be overwritten.'
+CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+
+
+class RequestError(Exception):
+    pass
+
+
+def encode(value):
+    return json.dumps(value, separators=(',', ':'), allow_nan=False)
+
+
+def error(message):
+    return encode({'version': 1, 'error': message})
+
+
+def request(raw):
+    if not raw or len(raw) > MAX_REQUEST or len(raw.encode('utf-8')) > MAX_REQUEST:
+        raise ValueError()
+    obj = json.loads(raw)
+    if not isinstance(obj, dict) or type(obj.get('version')) is not int or obj['version'] != 1 or obj.get('op') not in OPS:
+        raise ValueError()
+    return {k: obj[k] for k in ('version', 'op', 'revision', 'edit', 'flow', 'id') if k in obj}
+
+
+def read_file(path, limit):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError()
+        data = stream.read(limit + 1)
+        if not data or len(data) > limit:
+            raise ValueError()
+        return data
+
+
+def storage_key(existing):
+    gi.require_version('Secret', '1')
+    from gi.repository import Secret
+    schema = Secret.Schema.new('org.pingrunner.snapshot', Secret.SchemaFlags.NONE,
+                               {'account': Secret.SchemaAttributeType.STRING})
+    attrs = {'account': 'desktop-v1'}
+    key = Secret.password_lookup_sync(schema, attrs, None)
+    if key is None and not existing:
+        generated = base64.b64encode(os.urandom(32)).decode('ascii')
+        if not Secret.password_store_sync(schema, attrs, Secret.COLLECTION_DEFAULT, 'Pingrunner', generated, None):
+            raise ValueError()
+        key = Secret.password_lookup_sync(schema, attrs, None)
+        if key != generated:
+            raise ValueError()
+    if not key or len(base64.b64decode(key, validate=True)) != 32:
+        raise ValueError()
+    return key
+
+
+class Core:
+    process = None
+    lock = None
+    snapshot = None
+    failed_save = False
+
+    def close(self):
+        if self.process is not None:
+            proc, self.process = self.process, None
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+            proc.stdout.close()
+            proc.wait()
+
+    def launch(self):
+        self.process = subprocess.Popen([str(ASSETS / 'pingrunner-core')], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def exchange(self, message):
+        proc = self.process
+        proc.stdin.write(encode(message).encode('ascii') + b'\n')
+        proc.stdin.flush()
+        line = proc.stdout.readline(MAX_REPLY + 1)
+        if not line.endswith(b'\n'):
+            raise ValueError()
+        reply = json.loads(line.decode('utf-8'))
+        if not isinstance(reply, dict) or reply.get('version') != 1:
+            raise ValueError()
+        return reply
+
+    def prepare(self):
+        folder = Path(GLib.get_user_data_dir()) / 'pingrunner'
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.lock = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+        fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.fchmod(self.lock, 0o700)
+        path = folder / 'snapshot.v1'
+        try:
+            saved = read_file(path, MAX_SNAPSHOT).decode('ascii')
+            base64.b64decode(saved, validate=True)
+        except FileNotFoundError:
+            saved = None
+        except (OSError, ValueError) as exc:
+            raise RequestError('The saved profile could not be read. It was left untouched. This session will not be saved.') from exc
+        key = storage_key(saved is not None)
+        if self.exchange({'version': 1, 'op': 'unlock', 'payload': key}).get('error'):
+            raise ValueError()
+        if saved is not None:
+            if self.exchange({'version': 1, 'op': 'restore', 'payload': saved}).get('error'):
+                raise RequestError('The saved profile could not be restored. It was left untouched. This session will not be saved.')
+        self.snapshot = path
+
+    def persist(self, ciphertext):
+        if not isinstance(ciphertext, str) or not ciphertext or len(ciphertext) > MAX_SNAPSHOT:
+            raise ValueError()
+        base64.b64decode(ciphertext, validate=True)
+        fd, temp = tempfile.mkstemp(dir=self.snapshot.parent)
+        try:
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(ciphertext.encode('ascii'))
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp, self.snapshot)
+            os.fsync(self.lock)
+        finally:
+            Path(temp).unlink(missing_ok=True)
+
+    def handle(self, raw):
+        try:
+            msg = request(raw)
+        except (ValueError, TypeError, RecursionError):
+            return error('Invalid Pingrunner request.')
+        if self.process is None:
+            return error('The Pingrunner core is unavailable. Quit and reopen Pingrunner.')
+        op = msg['op']
+        if op in ('verge', 'file', 'link'):
+            value = on_main(prompt, op)
+            if value is None:
+                return error('Import cancelled.')
+            if op == 'file':
+                try:
+                    msg['payload'] = base64.b64encode(read_file(value, MAX_FILE)).decode('ascii')
+                except (OSError, ValueError):
+                    return error('Choose a readable local profile file up to 2 MiB.')
+            if op == 'link':
+                try:
+                    url = urlsplit(value)
+                    if (len(value.encode()) > 4096 or url.scheme != 'https' or not url.hostname
+                            or url.username is not None or any(c.isspace() or ord(c) < 32 for c in value)):
+                        raise ValueError()
+                except ValueError:
+                    return error('Enter an HTTPS subscription link up to 4096 bytes.')
+                msg['payload'] = value
+        try:
+            reply = self.exchange(msg)
+            save = reply.pop('save', None)
+            if save is not None and self.snapshot is not None:
+                try:
+                    self.persist(save)
+                    self.failed_save = False
+                except (ValueError, OSError):
+                    self.failed_save = True
+                    GLib.idle_add(notice, 'Changes are active but could not be saved. Check your storage before quitting.')
+            if self.failed_save and isinstance(reply.get('state'), dict):
+                reply['state']['persistent'] = False
+            return encode(reply)
+        except (OSError, ValueError, TypeError, RecursionError):
+            self.close()
+            return error('The Pingrunner core stopped responding. Quit and reopen Pingrunner.')
+
+    def run(self):
+        try:
+            self.launch()
+            try:
+                self.prepare()
+            except (ImportError, OSError, GLib.Error, TypeError, ValueError, RequestError) as exc:
+                GLib.idle_add(notice, str(exc) if isinstance(exc, RequestError) else SESSION)
+                self.close()
+                self.launch()
+        except OSError:
+            GLib.idle_add(notice, 'Could not start the bundled Pingrunner core.')
+        try:
+            while True:
+                raw = incoming.get()
+                if raw is None or quitting:
+                    return
+                try:
+                    result = self.handle(raw)
+                except RequestError:
+                    result = error('Could not open the native import dialog.')
+                GLib.idle_add(deliver, result)
+        finally:
+            self.close()
+            if self.lock is not None:
+                os.close(self.lock)
+            GLib.idle_add(Gtk.main_quit)
+
+
+def on_main(action, arg):
+    result = queue.Queue(maxsize=1)
+
+    def perform():
+        try:
+            result.put(None if quitting else action(arg))
+        except (GLib.Error, RuntimeError, ValueError, TypeError):
+            result.put(RequestError())
+
+    GLib.idle_add(perform)
+    value = result.get()
+    if isinstance(value, RequestError):
+        raise value
+    return value
+
+
+def notice(text):
+    if quitting:
+        return
+    dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.WARNING,
+                               buttons=Gtk.ButtonsType.OK, text=text)
+    dialog.connect('response', lambda d, *_: d.destroy())
+    dialog.show_all()
+
+
+def prompt(op):
+    if op == 'file':
+        dialog = Gtk.FileChooserDialog(title='Import local profile', transient_for=window,
+                                       action=Gtk.FileChooserAction.OPEN)
+        dialog.set_local_only(True)
+    elif op == 'link':
+        dialog = Gtk.Dialog(title='Import HTTPS subscription', transient_for=window, modal=True)
+        entry = Gtk.Entry(visibility=False, activates_default=True, width_chars=44)
+        entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        entry.set_placeholder_text('HTTPS subscription link')
+        dialog.get_content_area().pack_start(entry, True, True, 12)
+    else:
+        dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   buttons=Gtk.ButtonsType.NONE, text='Import the selected Clash Verge profile?')
+        dialog.format_secondary_text('Pingrunner will copy the selected profile and its refresh credential, if available. Clash Verge will not be changed.')
+    dialog.add_buttons('Cancel', Gtk.ResponseType.CANCEL, 'Import', Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.OK if op == 'link' else Gtk.ResponseType.CANCEL)
+    dialog.show_all()
+    try:
+        if dialog.run() != Gtk.ResponseType.OK or quitting:
+            return None
+        if op == 'file':
+            return dialog.get_filename()
+        return entry.get_text() if op == 'link' else True
+    finally:
+        dialog.destroy()
+
+
+def receive(_, result):
+    if not quitting:
+        value = result.get_js_value()
+        if not incoming.full():
+            incoming.put_nowait(value.to_string() if value.is_string() else '')
+
+
+def deliver(payload):
+    if not quitting:
+        script = 'window.pingrunnerReply(' + encode(payload) + ');'
+        view.evaluate_javascript(script, -1, None, None, None, None, None)
+
+
+def navigation(_, decision, kind):
+    global loaded
+    if kind == WebKit2.PolicyDecisionType.NAVIGATION_ACTION and not loaded:
+        if decision.get_navigation_action().get_request().get_uri() == PAGE:
+            loaded = True
+            decision.use()
+            return True
+    if kind == WebKit2.PolicyDecisionType.RESPONSE and decision.get_request().get_uri() == PAGE:
+        return False
+    decision.ignore()
+    return True
+
+
+def toggle(*_):
+    if window.get_visible() and not window.get_window().get_state() & Gdk.WindowState.ICONIFIED:
+        window.hide()
+    else:
+        window.show_all()
+        window.deiconify()
+        window.present()
+
+
+def hide(*_):
+    if Indicator or tray.is_embedded():
+        window.hide()
+    else:
+        window.iconify()
+    return True
+
+
+def quit_app(*_):
+    global quitting
+    if not quitting:
+        quitting = True
+        for dialog in Gtk.Window.list_toplevels():
+            if isinstance(dialog, Gtk.Dialog):
+                dialog.response(Gtk.ResponseType.CANCEL)
+        window.hide()
+        if not incoming.full():
+            incoming.put_nowait(None)
+    return False
+
+
+incoming = queue.Queue(maxsize=1)
+loaded = quitting = False
+window = Gtk.Window(title='Pingrunner')
+window.set_default_size(548, 722)
+window.set_position(Gtk.WindowPosition.CENTER)
+window.set_icon_from_file(str(ASSETS / 'icon.png'))
+window.connect('delete-event', hide)
+window.connect('key-press-event', lambda _, e: (quit_app() or True) if e.keyval == Gdk.KEY_q and e.state & Gdk.ModifierType.CONTROL_MASK else False)
+context = WebKit2.WebContext.new_ephemeral()
+if WebKit2.WebView.find_property('default-content-security-policy'):
+    view = WebKit2.WebView(web_context=context, default_content_security_policy=CSP)
+else:
+    # Older WebKitGTK relies on the bundled page's early hash-only CSP.
+    view = WebKit2.WebView.new_with_context(context)
+view.set_background_color(Gdk.RGBA(0.06, 0.07, 0.09, 1))
+settings = view.get_settings()
+settings.set_enable_html5_local_storage(False)
+settings.set_allow_file_access_from_file_urls(False)
+settings.set_allow_universal_access_from_file_urls(False)
+settings.set_enable_page_cache(False)
+settings.set_javascript_can_open_windows_automatically(False)
+if settings.find_property('enable-dns-prefetching'):
+    settings.set_property('enable-dns-prefetching', False)
+view.connect('context-menu', lambda *_: True)
+view.connect('permission-request', lambda _, permission: permission.deny() or True)
+view.connect('decide-policy', navigation)
+manager = view.get_user_content_manager()
+manager.connect('script-message-received::pingrunner', receive)
+manager.register_script_message_handler('pingrunner')
+window.add(view)
+try:
+    gi.require_version('AyatanaAppIndicator3', '0.1')
+    from gi.repository import AyatanaAppIndicator3 as Indicator
+except (ImportError, ValueError):
+    Indicator = None
+menu = Gtk.Menu()
+for label, callback in [('Show / hide Pingrunner', toggle), ('Quit Pingrunner', quit_app)]:
+    item = Gtk.MenuItem.new_with_label(label)
+    item.connect('activate', callback)
+    menu.append(item)
+menu.show_all()
+if Indicator:
+    tray = Indicator.Indicator.new('pingrunner', str(ASSETS / 'icon.png'), Indicator.IndicatorCategory.APPLICATION_STATUS)
+    tray.set_menu(menu)
+    tray.set_status(Indicator.IndicatorStatus.ACTIVE)
+else:
+    tray = Gtk.StatusIcon.new_from_file(str(ASSETS / 'icon.png'))
+    tray.connect('activate', toggle)
+    tray.connect('popup-menu', lambda _, button, timestamp: menu.popup(None, None, None, None, button, timestamp))
+    tray.set_visible(True)
+for sig in (signal.SIGINT, signal.SIGTERM):
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, quit_app)
+threading.Thread(target=Core().run).start()
+view.load_uri(PAGE)
+window.show_all()
+Gtk.main()

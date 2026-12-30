@@ -1,7 +1,13 @@
 #!/bin/bash
-# Run on macOS from a staging directory containing only these five inputs.
+# Run on macOS from the directory prepared by make mac-inputs or demo-mac-inputs.
 set -euo pipefail
-out='Pingrunner Demo.app/Contents'
+app='Pingrunner.app'
+zip=Pingrunner-macOS-v2.zip
+if [[ ${1:-app} == demo ]]; then
+    app='Pingrunner Demo.app'
+    zip=Pingrunner-macOS-v1.zip
+fi
+out="$app/Contents"
 mkdir -p "$out/MacOS" "$out/Resources" Runner.iconset
 cp Info.plist "$out/Info.plist"
 cp Pingrunner.html THIRD_PARTY_NOTICES.md "$out/Resources/"
@@ -14,11 +20,17 @@ for n in 16 32 128 256 512; do
 done
 iconutil -c icns Runner.iconset -o "$out/Resources/Runner.icns"
 for arch in arm64 x86_64; do
-    xcrun swiftc -O -target "$arch-apple-macos13.0" -framework AppKit -framework WebKit App.swift -o "Preview-$arch"
+    xcrun swiftc -O -target "$arch-apple-macos13.0" -framework AppKit -framework WebKit -framework Security App.swift -o "Host-$arch"
 done
-lipo -create Preview-arm64 Preview-x86_64 -output "$out/MacOS/Pingrunner"
+lipo -create Host-arm64 Host-x86_64 -output "$out/MacOS/Pingrunner"
+if [[ $app == Pingrunner.app ]]; then
+    lipo -create core-arm64 core-amd64 -output "$out/MacOS/pingrunner-core"
+    chmod 755 "$out/MacOS/pingrunner-core"
+    codesign --force --sign - "$out/MacOS/pingrunner-core"
+    lipo -archs "$out/MacOS/pingrunner-core"
+fi
 lipo -archs "$out/MacOS/Pingrunner"
 plutil -lint "$out/Info.plist"
-codesign --force --sign - 'Pingrunner Demo.app'
-codesign --verify --strict --verbose 'Pingrunner Demo.app'
-COPYFILE_DISABLE=1 /usr/bin/zip -q -X -r Pingrunner-macOS-v1.zip 'Pingrunner Demo.app'
+codesign --force --sign - "$app"
+codesign --verify --deep --strict --verbose "$app"
+COPYFILE_DISABLE=1 /usr/bin/zip -q -X -r "$zip" "$app"

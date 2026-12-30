@@ -155,6 +155,12 @@ func (r Rule) rank(host string, ip netip.Addr, app string) (int, bool) {
 // Explain predicts a decision, never claims to have observed a packet. Only an
 // already-known address may satisfy an IP rule; this function never triggers DNS.
 func (p Plan) Explain(f Flow) Decision {
+	return p.Decide(f, nil, nil)
+}
+
+// Decide asks for address evidence only when an ordered provider rule needs
+// it. Earlier no-resolve rules must not see the result of a later lookup.
+func (p Plan) Decide(f Flow, lookup func(string) netip.Addr, inChina func(netip.Addr) bool) Decision {
 	if f.Uncovered && p.Coverage == "proxy" {
 		return Decision{Via: "uncovered", Reason: "This app ignores the system proxy. Its route is unknown."}
 	}
@@ -212,8 +218,26 @@ func (p Plan) Explain(f Flow) Decision {
 		return p.Resolve(Default, "Global · all covered public traffic")
 	case Smart:
 		for _, r := range p.Provider {
-			if r.Kind == "geoip" || r.Kind == "cidr" && !ip.IsValid() && !r.NoResolve {
-				return block("This provider rule needs address or geographic evidence.")
+			if (r.Kind == "cidr" || r.Kind == "geoip") && !ip.IsValid() {
+				if r.NoResolve {
+					continue
+				}
+				if lookup == nil {
+					return block("This provider rule needs address or geographic evidence.")
+				}
+				ip = lookup(host).Unmap()
+				if !ip.IsValid() || p.Network.classify("", ip) != "" {
+					return block("No public address was available for this provider rule.")
+				}
+			}
+			if r.Kind == "geoip" {
+				if inChina == nil || r.Match != "cn" {
+					return block("This provider rule needs geographic evidence.")
+				}
+				if inChina(ip) {
+					return p.Resolve(r.Via, "Provider · country CN")
+				}
+				continue
 			}
 			if rank, _ := r.rank(host, ip, f.App); rank > 0 {
 				return p.Resolve(r.Via, "Provider · "+r.Kind+" "+r.Match)

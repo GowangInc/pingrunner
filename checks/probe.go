@@ -198,8 +198,8 @@ func readAddr(r io.Reader) (string, error) {
 
 // A listener accepting CONNECT is not evidence: require the nonce back from
 // the destination reached through the selected TLS transport.
-func exchange(host string, udp bool) (string, error) {
-	conn, err := net.DialTimeout("tcp4", addr(local, clientPort), time.Second)
+func exchange(port int, host string, udp bool) (string, error) {
+	conn, err := net.DialTimeout("tcp4", addr(local, port), time.Second)
 	if err != nil {
 		return "", err
 	}
@@ -296,11 +296,11 @@ func exchange(host string, udp bool) (string, error) {
 
 func isTimeout(err error) bool { var ne net.Error; return errors.As(err, &ne) && ne.Timeout() }
 
-func (o *observer) check(engine, host, want string, udp bool) error {
+func (o *observer) check(port int, engine, host, want string, udp bool) error {
 	o.mu.Lock()
 	before, queries := o.hits, len(o.dns)
 	o.mu.Unlock()
-	got, err := exchange(host, udp)
+	got, err := exchange(port, host, udp)
 	if err != nil {
 		return err
 	}
@@ -351,7 +351,7 @@ func Run(engine string, start Start) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	config, err := c.server()
+	config, err := c.server(local)
 	if err != nil {
 		return "", err
 	}
@@ -397,7 +397,7 @@ func Run(engine string, start Start) (string, error) {
 						want = policy.Reject
 					}
 				}
-				if err := o.check(engine, tc.Host, want, false); err != nil {
+				if err := o.check(clientPort, engine, tc.Host, want, false); err != nil {
 					return fmt.Errorf("%s %s TCP %s: %w", trial.mode, trial.trust, tc.Host, err)
 				}
 				tcpCount++
@@ -405,7 +405,7 @@ func Run(engine string, start Start) (string, error) {
 					denied++
 				}
 				if tc.UDP && trial.trust == "valid" {
-					if err := o.check(engine, tc.Host, want, true); err != nil {
+					if err := o.check(clientPort, engine, tc.Host, want, true); err != nil {
 						return fmt.Errorf("%s UDP %s: %w", trial.mode, tc.Host, err)
 					}
 					udpCount++

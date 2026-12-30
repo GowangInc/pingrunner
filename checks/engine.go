@@ -15,6 +15,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"net"
 	"net/netip"
 	"strings"
 	"time"
@@ -36,13 +37,13 @@ type credentials struct {
 	cert, key, leaf, spki, pass string
 }
 
-func ephemeral() (credentials, error) {
+func ephemeral(addresses ...net.IP) (credentials, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return credentials{}, err
 	}
 	now := time.Now()
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: identity}, DNSNames: []string{identity},
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: identity}, DNSNames: []string{identity}, IPAddresses: addresses,
 		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -70,11 +71,11 @@ var endpoints = []struct {
 	port       int
 }{{"trojan", "127.0.0.2", 9364}, {"anytls", "127.0.0.3", 9365}}
 
-func (c credentials) server() ([]byte, error) {
+func (c credentials) server(listen string) ([]byte, error) {
 	var inbounds, rules []obj
 	hosts := obj{}
 	for _, e := range endpoints {
-		inbounds = append(inbounds, obj{"type": e.kind, "tag": e.kind, "listen": local, "listen_port": e.port,
+		inbounds = append(inbounds, obj{"type": e.kind, "tag": e.kind, "listen": listen, "listen_port": e.port,
 			"users": []obj{{"name": "test", "password": c.pass}}, "tls": obj{"enabled": true, "certificate": c.cert, "key": c.key}})
 		// A Trojan association can name a host while each datagram carries
 		// its IP. Connect only to this sink and return a numeric UDP source.
@@ -85,7 +86,7 @@ func (c credentials) server() ([]byte, error) {
 			obj{"inbound": e.kind, "port": observerPort, "action": "route", "outbound": "sink", "override_address": e.sink, "udp_connect": true})
 	}
 	return json.Marshal(obj{"log": obj{"disabled": true}, "inbounds": inbounds, "outbounds": []obj{{"type": "direct", "tag": "sink"}},
-		"dns": obj{"servers": []obj{{"type": "hosts", "tag": "sinks", "predefined": hosts}}, "strategy": "ipv4_only"},
+		"dns":   obj{"servers": []obj{{"type": "hosts", "tag": "sinks", "predefined": hosts}}, "strategy": "ipv4_only"},
 		"route": obj{"default_domain_resolver": "sinks", "rules": append(rules, obj{"action": "reject"})}})
 }
 

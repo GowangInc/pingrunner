@@ -7,9 +7,9 @@ source tools/upstreams.lock
 sdk=${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}
 export PATH="${JAVA_HOME:?Set JAVA_HOME to JDK 21}/bin:$sdk/build-tools/$BUILD_TOOLS:$PATH"
 platform="$sdk/platforms/android-$ANDROID_API/android.jar"
-variant=${1:?Expected demo or lab}
+variant=${1:?Expected app, demo or lab}
 out=$(realpath "${2:?Output directory required}")
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/pingrunner-build
+cache=${CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/pingrunner-build}
 mkdir -p "$cache"
 build=$(mktemp -d "$cache/$variant.XXXXXXXX")
 mkdir -p "$build"/{assets,classes,dex}
@@ -19,23 +19,29 @@ case "$variant" in
   demo)
     cp "$out/Pingrunner-v1.html" "$build/assets/Pingrunner.html"
     ;;
-  lab)
-    aar=${PINGRUNNER_AAR:-$cache/libbox.aar}
+  lab|app)
+    if [[ $variant == app ]]; then
+      cp "$cache/Pingrunner.html" "$build/assets/"
+      aar="$cache/pingrunner.aar"
+    else
+      aar=${PINGRUNNER_AAR:-$cache/libbox.aar}
+    fi
     (cd "$(dirname "$aar")"; sha256sum -c "$(basename "$aar").sha256")
     unzip -q "$aar" 'classes.jar' 'jni/*/*.so' -d "$build"
     mv "$build/jni" "$build/lib"
     extra=("$build/classes.jar")
     ;;
-  *) echo 'Choose demo or lab.' >&2; exit 2 ;;
+  *) echo 'Choose app, demo or lab.' >&2; exit 2 ;;
 esac
 src=android/$variant
 apk="$out/Pingrunner-Android-$variant-v1.apk"
+if [[ $variant == app ]]; then apk="$out/Pingrunner-Android-v2.apk"; fi
 aapt2 compile --dir android/demo/res -o "$build/res.zip"
 aapt2 link -o "$build/app.apk" -I "$platform" --manifest "$src/AndroidManifest.xml" -A "$build/assets" "$build/res.zip"
 javac -encoding UTF-8 --release 11 -classpath "$platform:$build/classes.jar" -d "$build/classes" "$src"/*.java
 d8 --min-api 29 --lib "$platform" --output "$build/dex" "${extra[@]}" "$build"/classes/org/pingrunner/"$variant"/*.class
 (cd "$build/dex"; zip -Xq ../app.apk classes*.dex)
-if [ "$variant" = lab ]; then (cd "$build"; zip -Xq0 app.apk lib/*/*.so); fi
+if [ "$variant" != demo ]; then (cd "$build"; zip -Xq0 app.apk lib/*/*.so); fi
 zipalign -P 16 -f 4 "$build/app.apk" "$build/aligned.apk"
 # Only a disposable development certificate. A local rebuild can reuse an explicitly supplied test signer.
 store=${PINGRUNNER_TEST_STORE:-$build/demo.p12}

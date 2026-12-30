@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Package named inputs only. Never walk a live tree or include its Git history."""
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,27 +30,32 @@ def bundle(target, files):
             archive.write(source, name)
 
 
-if mode == 'linux':
-    directory = out/'Pingrunner-Linux-v1'
+if mode in ('linux', 'app-linux'):
+    live = mode == 'app-linux'
+    cache = Path(os.environ['CACHE']) if live else out
+    directory = out/('Pingrunner-Linux-v2' if live else 'Pingrunner-Linux-v1')
     directory.mkdir(exist_ok=True)
     members = []
-    for source, name in [(root/'desktop/linux/pingrunner', 'pingrunner'), (root/'ui/icon.png', 'icon.png'),
-                         (out/'Pingrunner-v1.html', 'Pingrunner.html'), (root/'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md')]:
+    files = [(root/'desktop/linux'/('live' if live else 'pingrunner'), 'pingrunner'), (root/'ui/icon.png', 'icon.png'),
+             (cache/('Pingrunner.html' if live else 'Pingrunner-v1.html'), 'Pingrunner.html'), (root/'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md')]
+    if live:
+        files.append((cache/'pingrunner-core', 'pingrunner-core'))
+    for source, name in files:
         target = directory/name
         shutil.copyfile(source, target)
-        target.chmod(0o755 if name == 'pingrunner' else 0o644)
+        target.chmod(0o755 if name in ('pingrunner','pingrunner-core') else 0o644)
         members.append((target, target.relative_to(out)))
-    bundle(out/'Pingrunner-Linux-v1.zip', members)
+    bundle(directory.with_suffix('.zip'), members)
 elif mode == 'source':
     check('source')
     names = (root/'tools/public-files.txt').read_text().splitlines()
-    bundle(out/'Pingrunner-source-v1.zip', [(root/name, Path('pingrunner')/name) for name in names])
+    bundle(out/'Pingrunner-source-v2.zip', [(root/name, Path('pingrunner')/name) for name in names])
 elif mode == 'verify':
     packages = sorted(out.glob('Pingrunner-*.*'))
-    allowed = {'Pingrunner-v1.html', 'Pingrunner-source-v1.zip', 'Pingrunner-Linux-v1.zip',
-               'Pingrunner-macOS-v1.zip', 'Pingrunner-Android-demo-v1.apk'}
+    allowed = {'Pingrunner-source-v2.zip', 'Pingrunner-Linux-v2.zip',
+               'Pingrunner-macOS-v2.zip', 'Pingrunner-Android-v2.apk'}
     if any(path.name not in allowed for path in packages):
-        raise SystemExit('Unexpected artifact. Keep private builds outside the demo directory.')
+        raise SystemExit('Unexpected artifact. Keep test tools and local data outside the app directory.')
     if not packages:
         raise SystemExit('No artifacts found.')
     check('package', *packages)
