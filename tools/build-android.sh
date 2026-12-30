@@ -1,5 +1,5 @@
 #!/bin/bash
-# No Gradle, user project settings, automatic SDK installation or release keys.
+# No Gradle, user project settings or automatic SDK installation.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -21,7 +21,7 @@ case "$variant" in
     ;;
   lab|app)
     if [[ $variant == app ]]; then
-      cp "$cache/Pingrunner.html" "$build/assets/"
+      cp LICENSE "$cache/Pingrunner.html" "$build/assets/"
       aar="$cache/pingrunner.aar"
     else
       aar=${PINGRUNNER_AAR:-$cache/libbox.aar}
@@ -35,7 +35,7 @@ case "$variant" in
 esac
 src=android/$variant
 apk="$out/Pingrunner-Android-$variant-v1.apk"
-if [[ $variant == app ]]; then apk="$out/Pingrunner-Android-v2.apk"; fi
+if [[ $variant == app ]]; then apk="$out/Pingrunner-Android-v3.apk"; fi
 aapt2 compile --dir android/demo/res -o "$build/res.zip"
 aapt2 link -o "$build/app.apk" -I "$platform" --manifest "$src/AndroidManifest.xml" -A "$build/assets" "$build/res.zip"
 javac -encoding UTF-8 --release 11 -classpath "$platform:$build/classes.jar" -d "$build/classes" "$src"/*.java
@@ -43,14 +43,20 @@ d8 --min-api 29 --lib "$platform" --output "$build/dex" "${extra[@]}" "$build"/c
 (cd "$build/dex"; zip -Xq ../app.apk classes*.dex)
 if [ "$variant" != demo ]; then (cd "$build"; zip -Xq0 app.apk lib/*/*.so); fi
 zipalign -P 16 -f 4 "$build/app.apk" "$build/aligned.apk"
-# Only a disposable development certificate. A local rebuild can reuse an explicitly supplied test signer.
+# Release signing is explicit and restricted to the native app. Never fall
+# back to a disposable key when the release signer is unavailable.
 store=${PINGRUNNER_TEST_STORE:-$build/demo.p12}
-if [ -z "${PINGRUNNER_TEST_STORE:-}" ]; then
+pass=PINGRUNNER_TEST_PASS
+if [[ -n ${PINGRUNNER_RELEASE_STORE:-} ]]; then
+  [[ $variant == app && -f $PINGRUNNER_RELEASE_STORE && -n ${PINGRUNNER_RELEASE_PASS:-} ]]
+  store=$PINGRUNNER_RELEASE_STORE
+  pass=PINGRUNNER_RELEASE_PASS
+elif [[ -z ${PINGRUNNER_TEST_STORE:-} ]]; then
   PINGRUNNER_TEST_PASS=$(openssl rand -hex 24)
   export PINGRUNNER_TEST_PASS
   keytool -genkeypair -keyalg RSA -keysize 3072 -validity 3650 -alias preview -dname 'CN=Pingrunner Local Test' -keystore "$store" -storepass:env PINGRUNNER_TEST_PASS -noprompt
 fi
-apksigner sign --ks "$store" --ks-pass env:PINGRUNNER_TEST_PASS --v4-signing-enabled false --out "$build/signed.apk" "$build/aligned.apk"
+apksigner sign --ks "$store" --ks-pass "env:$pass" --v4-signing-enabled false --out "$build/signed.apk" "$build/aligned.apk"
 apksigner verify --verbose "$build/signed.apk"
 zipalign -c -P 16 4 "$build/signed.apk"
 if [ "$variant" = demo ]; then

@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     private WebMessagePort port;
     private JSONObject picking;
     private AlertDialog dialog;
+    private Tailnet tailnet;
     private boolean busy, starting;
 
     @Override public void onCreate(Bundle saved) {
@@ -139,6 +140,10 @@ public final class MainActivity extends Activity {
                     break;
                 case "link": showLink(request); break;
                 case "start": review(); break;
+                case "tailnet":
+                    tailnet = new Tailnet(this, this::reply);
+                    tailnet.open();
+                    break;
                 case "stop": EngineService.stop(getApplicationContext(), this::reply); break;
                 case "verge": reply(Host.error("Verge import is available on desktop only.")); break;
                 default: reply(Host.error("Unsupported request."));
@@ -183,7 +188,7 @@ public final class MainActivity extends Activity {
     private void review() {
         starting = true;
         dialog = new AlertDialog.Builder(this).setTitle("Start Pingrunner VPN?")
-            .setMessage("Android has one VPN slot. Approving Pingrunner can revoke a previous VPN’s permission and interrupt remote access. Disconnect Tailscale and other VPNs first. Do not continue if you rely on them. Pingrunner routes other apps’ IPv4 and IPv6 traffic using the active profile. Allow notifications for a Stop button, or stop from Pingrunner or Android VPN settings.")
+            .setMessage("Android has one VPN slot. Disconnect other VPNs first. Do not switch if you rely on remote access. Approving Pingrunner can revoke another VPN’s permission. Check always-on VPN and lockdown in Android settings. To restore the previous VPN, stop Pingrunner and reconnect in the original app.\n\nPingrunner routes other apps’ IPv4 and IPv6 traffic. Tailscale is optional and requires a separate connection. Stop ends both paths.")
             .setNegativeButton("Cancel", (d, w) -> cancel()).setOnCancelListener(d -> cancel())
             .setPositiveButton("Continue", (d, w) -> {
                 if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -233,6 +238,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (dialog != null) dialog.dismiss();
+        if (tailnet != null) tailnet.dismiss();
         if (port != null) port.close();
         port = null;
         browser.destroy();

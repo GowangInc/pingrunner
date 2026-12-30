@@ -35,7 +35,7 @@ func suffix(host, name string) bool {
 
 func (n Network) classify(host string, addr netip.Addr) string {
 	if host != "" {
-		if suffix(host, "ts.net") {
+		if suffix(host, "ts.net") || suffix(host, "beta.tailscale.net") {
 			return Private
 		}
 		for _, name := range n.PrivateNames {

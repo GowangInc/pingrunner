@@ -4,7 +4,7 @@ OUT ?= $(CURDIR)/../pingrunner-builds
 CACHE ?= $(HOME)/.cache/pingrunner-build
 GOFLAGS := -trimpath -buildvcs=false -mod=readonly
 export GOFLAGS
-APP_OUT ?= $(OUT)/app-v2
+APP_OUT ?= $(OUT)/app-v3
 export CACHE
 .PHONY: check demo demo-linux demo-android demo-mac-inputs interface linux android mac-inputs app-check inspect latency source verify parity mobile lab
 check:
@@ -35,7 +35,7 @@ mac-inputs: interface
 	@mkdir -p "$(CACHE)/mac-app"
 	cp desktop/macos/Live.swift "$(CACHE)/mac-app/App.swift"
 	cp desktop/macos/Live.plist "$(CACHE)/mac-app/Info.plist"
-	cp ui/icon.png tools/build-mac.sh THIRD_PARTY_NOTICES.md "$(CACHE)/Pingrunner.html" "$(CACHE)/mac-app/"
+	cp ui/icon.png tools/build-mac.sh LICENSE THIRD_PARTY_NOTICES.md "$(CACHE)/Pingrunner.html" "$(CACHE)/mac-app/"
 	tools/build-engines.sh "$(CACHE)" mac
 
 app-check:

@@ -8,9 +8,19 @@ On an isolated Android 10+ test device, open **Pingrunner Lab → Run local netw
 
 **Review one-app VPN test** is optional and requires separate Android consent. Use only a disposable device with no existing VPN, always-on policy or lockdown. The service limits capture to the lab’s own package and two documentation addresses. It requires the expected package identity and a matching return payload over both address families. It stops after the test. If it hangs, stop the lab through Android’s VPN settings and verify that the VPN indicator clears. Passing does not establish internet coverage or peer reachability.
 
-## Conditions for a future combined-client trial
+## Android app: combined VPN and Tailscale
 
-The current lab cannot perform this trial. Do not switch a working phone to it. The following gate applies to an enrollment-capable candidate and requires a physically present operator, a second authorized device and a recovery path independent of the tested VPN.
+Use the native app (`org.pingrunner.app`), not the lab. For isolated emulator checks, use a disposable coordinator, test peer and synthetic relays. Only a separate test build may substitute the coordinator at link time. Do not change VPN ownership on a working phone. Verify actual request and response bytes, not just an Online label.
+
+1. Before connecting Tailscale, verify subscription traffic reaches the selected relay and private traffic does not. Confirm the phone service works locally over TCP and UDP. Check the public DNS and relay observers with known test requests.
+2. Connect Tailscale. Confirm the peer cannot reach the service until you grant one TCP port to that peer. Cold-start the app, start the VPN and reconnect Tailscale. Have the peer initiate the first application connection. Verify the full response and reject a different port, a different peer and unsolicited UDP.
+3. With the subscription active, reach the peer by short name, full name, IPv4 and IPv6 over TCP and UDP. Check that private requests never reach the public DNS or relay observers, including for unknown names and addresses.
+4. Stop and restore the subscription relay during a private transfer. Disconnect and reconnect Tailscale during a public transfer. For each outage, prove the failed path is down, exchange fresh data on the same unaffected TCP connection throughout, then verify recovery.
+5. Withdraw peer authorization and check the active stream closes. Restore authorization, revoke access in the app and verify existing streams close and new connections fail, including after restart. Stop the VPN while sharing is active and verify the listener and VPN interface are gone.
+
+### Physical device gate
+
+Passing an emulator test does not authorize migration. The following checks require a physically present operator, a second authorized device and a recovery path independent of the tested VPN.
 
 1. Record the original VPN app, account, approved routes, always-on and lockdown settings privately. Check the original enrollment works. Establish a baseline on mobile data: a peer must initiate an authorized application connection to the phone and receive a response. Check the reverse direction by name and address. A ping alone is insufficient.
 2. Rehearse local restoration before the switch. Stop the candidate, select the original VPN in Android settings, reopen the original app, reconnect its original identity and restore the recorded policies. Confirm access in both directions. If any step depends on the candidate staying online, stop.

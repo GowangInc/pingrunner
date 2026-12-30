@@ -23,3 +23,23 @@ func (c *Client) Start(platform libbox.PlatformInterface) string {
 }
 
 func (c *Client) Stop() string { return c.core.Request(`{"version":1,"op":"stop"}`) }
+
+// Only native actions can use these bindings. No identity or login link is
+// serialized into the request/reply channel shared with the popup.
+type NodeVault interface {
+	StoreNode(data []byte) error
+}
+
+func (c *Client) Join(dir string, data []byte, vault NodeVault) error {
+	return c.core.Join(dir, data, vault.StoreNode)
+}
+
+func (c *Client) Leave() { c.core.Leave() }
+
+func (c *Client) SignIn() string { return c.core.LoginURL() }
+
+func (c *Client) Devices() (string, error) { return c.core.Devices() }
+
+func (c *Client) Share(self, peer string, port int32) error {
+	return c.core.Share(self, peer, int(port))
+}

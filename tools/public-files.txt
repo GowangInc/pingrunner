@@ -2,6 +2,7 @@
 .githooks/pre-commit
 .githooks/pre-push
 Makefile
+LICENSE
 README.md
 THIRD_PARTY_NOTICES.md
 go.mod
@@ -26,6 +27,9 @@ policy/preview_test.go
 engine/client.go
 engine/profile.go
 engine/route.go
+engine/mesh.go
+engine/incoming.go
+engine/mesh_test.go
 engine/transport.go
 engine/latency.go
 engine/client_test.go
@@ -50,6 +54,7 @@ android/app/Host.java
 android/app/MainActivity.java
 android/app/Platform.java
 android/app/Snapshot.java
+android/app/Tailnet.java
 checks/phone.md
 checks/routes.json
 desktop/discover.go
@@ -72,6 +77,7 @@ ui/screenshots/desktop-v1.png
 ui/screenshots/android-v1.png
 ui/screenshots/desktop-v2.png
 ui/screenshots/android-v2.png
+ui/screenshots/android-v3.png
 android/demo/AndroidManifest.xml
 android/demo/MainActivity.java
 android/demo/res/drawable/ic_pingrunner.xml

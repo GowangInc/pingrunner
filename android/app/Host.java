@@ -7,6 +7,8 @@ import android.os.Looper;
 import android.util.Base64;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,13 +45,15 @@ final class Host {
             setup.setFixAndroidStack(true);
             setup.setLogMaxLines(16);
             Libbox.setup(setup);
-            storage = new Snapshot(app);
+            storage = new Snapshot(app, "snapshot.v1");
             client = Mobile.newClient();
         }
         if (!restored) {
-            String saved = storage.load();
+            byte[] saved = storage.load();
             if (saved != null) {
-                JSONObject restore = new JSONObject().put("version", 1).put("op", "restore").put("payload", saved);
+                JSONObject restore = new JSONObject().put("version", 1).put("op", "restore")
+                    .put("payload", new String(saved, StandardCharsets.US_ASCII));
+                Arrays.fill(saved, (byte) 0);
                 JSONObject result = new JSONObject(client.request(restore.toString()));
                 if (result.getInt("version") != 1 || !result.optString("error").isEmpty()) throw new IOException();
                 if (result.has("save")) unsaved = result.getString("save");
@@ -62,8 +66,18 @@ final class Host {
 
     private static void flush() throws Exception {
         if (unsaved != null) {
-            storage.save(unsaved);
+            storage.save(unsaved.getBytes(StandardCharsets.US_ASCII));
             unsaved = null;
+        }
+    }
+
+    static void join(Context app, Client current) throws Exception {
+        Snapshot vault = new Snapshot(app, "tailnet.v1");
+        byte[] saved = vault.load();
+        try {
+            current.join(new File(app.getNoBackupFilesDir(), "mesh").getPath(), saved, vault::save);
+        } finally {
+            if (saved != null) Arrays.fill(saved, (byte) 0);
         }
     }
 

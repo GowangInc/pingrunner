@@ -57,7 +57,7 @@ func TestPrivateBeforePublic(t *testing.T) {
 	p := testPlan()
 	for _, mode := range []Mode{Selective, Smart, Global} {
 		p.Mode = mode
-		for _, host := range []string{"peer", "media.ts.net", "service.team.example", "198.51.100.5", carrier.Addr().Next().String(), tail6.Addr().Next().String()} {
+		for _, host := range []string{"peer", "media.ts.net", "media.beta.tailscale.net.", "service.team.example", "198.51.100.5", carrier.Addr().Next().String(), tail6.Addr().Next().String()} {
 			f := Flow{Host: host, App: "Editor"}
 			p.Network.Tailnet = true
 			if p.Explain(f).Via != Private {

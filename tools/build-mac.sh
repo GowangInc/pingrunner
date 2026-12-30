@@ -2,7 +2,7 @@
 # Run on macOS from the directory prepared by make mac-inputs or demo-mac-inputs.
 set -euo pipefail
 app='Pingrunner.app'
-zip=Pingrunner-macOS-v2.zip
+zip=Pingrunner-macOS-v3.zip
 if [[ ${1:-app} == demo ]]; then
     app='Pingrunner Demo.app'
     zip=Pingrunner-macOS-v1.zip
@@ -24,6 +24,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create Host-arm64 Host-x86_64 -output "$out/MacOS/Pingrunner"
 if [[ $app == Pingrunner.app ]]; then
+    cp LICENSE "$out/Resources/"
     lipo -create core-arm64 core-amd64 -output "$out/MacOS/pingrunner-core"
     chmod 755 "$out/MacOS/pingrunner-core"
     codesign --force --sign - "$out/MacOS/pingrunner-core"

@@ -187,7 +187,7 @@ func (c *Client) install(s snapshot, op string) error {
 	if op == "refresh" {
 		prefs = c.session.Active.Preferences
 	}
-	plan := policy.Plan{Preferences: prefs, Servers: p.Servers, Provider: p.Provider}
+	plan := policy.Plan{Preferences: prefs, Servers: p.Servers, Provider: p.Provider, Network: c.session.Active.Network}
 	for i := range plan.Servers {
 		v := &plan.Servers[i]
 		// Verified denotes enforced server authentication, not reachability.

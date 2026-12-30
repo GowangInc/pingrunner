@@ -1,13 +1,23 @@
 # Pingrunner · VPN & Route Control
 
-Pingrunner runs a local HTTP/SOCKS5 proxy on Linux and macOS, and a standalone VPN on Android. Import a Clash subscription, test your Favorites and choose which server handles an app or a website. The native apps run their own networking engine. Clash does not need to be running.
+Pingrunner runs a local HTTP/SOCKS5 proxy on Linux and macOS, and a VPN with optional Tailscale access on Android. Import a Clash subscription, test your Favorites and choose which server handles an app or a website. Clash does not need to be running.
+
+**[Download the preview for Linux, macOS or Android](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.0-preview.1)** · [Build from source](#build-locally) · [GPL-3.0-only](LICENSE)
+
+| Platform | Download and run |
+| --- | --- |
+| Linux x86-64 | [Linux ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.0-preview.1/Pingrunner-Linux-v3.zip) · Extract and run `./pingrunner`. Requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. |
+| macOS 13+, Apple silicon and Intel | [Universal Mac ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.0-preview.1/Pingrunner-macOS-v3.zip) · Extract and open Pingrunner.app. Ad-hoc signed, not Apple notarized. |
+| Android 10+, arm64 and x86-64 | [Android APK](https://github.com/GowangInc/pingrunner/releases/download/v3.0.0-preview.1/Pingrunner-Android-v3.apk) · Use a test device with local access. The release signature differs from local development builds. |
+
+Compare the download with [SHA256SUMS](https://github.com/GowangInc/pingrunner/releases/download/v3.0.0-preview.1/SHA256SUMS) before opening. On Linux use `sha256sum filename`; on macOS use `shasum -a 256 filename`. Never uninstall a working VPN to resolve a signature mismatch.
 
 <p align="center">
   <img src="ui/screenshots/desktop-v2.png" width="58%" alt="Pingrunner desktop app with the local proxy and regional Favorites">
-  <img src="ui/screenshots/android-v2.png" width="38%" alt="Pingrunner on Android with the standalone VPN controls">
+  <img src="ui/screenshots/android-v3.png" width="38%" alt="Pingrunner on Android with the VPN active and Tailscale online">
 </p>
 
-Screenshots use a test profile. **Build from source** using the commands below. These are local builds, not signed public releases.
+Both screenshots use a test profile. The Android emulator is connected to an isolated test tailnet.
 
 ## Connect
 
@@ -22,7 +32,12 @@ Closing the desktop window keeps the proxy running. Use the tray or menu bar to 
 
 On desktop, keep the existing Tailscale client and bypass the app proxy for peers, private names and local services. Pingrunner blocks tailnet addresses, `ts.net` and single-label peer names inside the proxy so they cannot reach a public relay. Local IP addresses go direct. It does not advertise routes or accept incoming peer connections.
 
-**Android has one VPN slot.** This build is a standalone VPN, not a Tailscale client. It checks for an active VPN before starting. Keep Tailscale active instead if you need two-way phone access. Do not switch a remotely managed phone. See [device checks](checks/phone.md).
+**Android has one VPN slot.** The preview can run an embedded Tailscale node inside Pingrunner's VPN. It does not run a second VPN alongside the Tailscale app. Do not switch a remotely managed phone. Keep your existing client until you have tested local recovery and both traffic directions on your device. See [device checks](checks/phone.md).
+
+1. Import a profile and start the VPN. Subscription routing works without a tailnet. Tap **Tailscale → Connect** to start the private connection. When the status says **Sign in**, tap it and choose **Sign in** to open Tailscale in your browser. Approve the new device as required by your tailnet, then return to Pingrunner. It has its own identity and addresses, not those of another app.
+2. **Online** means there is a current peer map, not that every service is reachable. Use a peer's short name, full MagicDNS name, IPv4 or IPv6 address for TCP or UDP. Names are matched locally against the peer map. Unavailable, unknown and ambiguous private destinations stay blocked. No exit nodes or subnet routes. Apps using their own encrypted DNS can hide queries from the VPN.
+3. **Incoming access is off by default.** To let one peer reach an existing authenticated phone service, choose **Tailscale → Allow a peer**, select the device and enter the TCP port. Check the peer and port before allowing access. The service sees a local connection to `127.0.0.1` on that port. Permission applies to whichever app listens there. Tailnet policy still applies. Use **Revoke access** to close active sessions and forget the grant.
+4. **Disconnect** stops only Tailscale. **Stop VPN** stops both paths. On the next launch, start the VPN and reconnect Tailscale explicitly. The node and saved permission are encrypted separately from the subscription using Android Keystore. Removing Pingrunner's device in the Tailscale admin console revokes the enrollment.
 
 ## Servers and routing
 
@@ -40,15 +55,17 @@ The profile and preferences are encrypted locally with a key held by Secret Serv
 
 ## Build locally
 
-Use a clean checkout, GNU Make, Bash, Python 3.11+, Go with toolchain downloads enabled, `curl` and `sha256sum`. The native build uses Go 1.26.12, a pinned sing-box module and a digest-checked CN address list. Tests of the shared policy use Go 1.24.0. Versions and hashes are in [`tools/upstreams.lock`](tools/upstreams.lock). Build from the repository root on Linux. Packages go to `../pingrunner-builds/app-v2/`; build work stays under `~/.cache/pingrunner-build/` by default.
+Use a clean checkout, GNU Make, Bash, Python 3.11+, Go with toolchain downloads enabled, `curl` and `sha256sum`. The native build uses Go 1.26.12, a pinned sing-box module and a digest-checked CN address list. Tests of the shared policy use Go 1.24.0. Versions and hashes are in [`tools/upstreams.lock`](tools/upstreams.lock). Build from the repository root on Linux. Packages go to `../pingrunner-builds/app-v3/`; build work stays under `~/.cache/pingrunner-build/` by default.
 
 | Platform | Build | Run |
 | --- | --- | --- |
-| Linux | `make linux` | Extract `Pingrunner-Linux-v2.zip` and run `./pingrunner`. Requires system Python 3, PyGObject, GTK 3, WebKitGTK 4.1 and a Secret Service keyring for persistence. Ayatana AppIndicator is optional. |
+| Linux | `make linux` | Extract `Pingrunner-Linux-v3.zip` and run `./pingrunner`. Secret Service enables persistence. Ayatana AppIndicator is optional. |
 | macOS 13+ | `make mac-inputs` | Copy the contents of the cache's `mac-app` folder to an empty directory on a Mac with Command Line Tools. Run `bash build-mac.sh`. The universal Intel / Apple silicon app is ad-hoc signed, not notarized. |
-| Android 10+ | `make android` | Install `Pingrunner-Android-v2.apk` on a test device. Supports arm64-v8a and x86_64. |
+| Android 10+ | `make android` | Install `Pingrunner-Android-v3.apk` on a test device. Supports arm64-v8a and x86_64. |
 
 For Android set `ANDROID_HOME` to an SDK with platform 35 and build-tools 35.0.0, `ANDROID_NDK_HOME` to NDK 28.2.13676358 and `JAVA_HOME` to JDK 21. Install OpenSSL, zip and unzip. A new development signer is generated unless you supply a local test keystore and passphrase via `PINGRUNNER_TEST_STORE` and `PINGRUNNER_TEST_PASS`. Updates require the same signer. Do not use a production key.
+
+The release includes the Pingrunner source, source archives and notices for the linked Go modules, the Go runtime source, and the exact CN list. `tools/build-engines.sh` stages the upstream module without changing the global module cache. It adds the local `pingrunner` module, copies the Android bindings and platform adapter into `experimental/`, and compiles with the tags shown in that script and the lock file. The dependency archive uses the Go file-proxy layout for linked modules. Other build tools and test-only dependencies may still require a download. Place the supplied list in the build cache as `cn-<GEO_COMMIT>.list` to use it instead of downloading it.
 
 ## Verify
 

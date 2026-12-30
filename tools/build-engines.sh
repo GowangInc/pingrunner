@@ -50,7 +50,7 @@ case "$mode" in
     fi
     exit ;;
   check)
-    go test -mod=readonly -trimpath -tags "$tags" -ldflags="-checklinkname=0" -race -c -o "$work/engine.test" pingrunner/engine
+    go test -mod=readonly -trimpath -tags "$tags,meshcheck,$PEER_TAGS" -ldflags="-checklinkname=0" -race -c -o "$work/engine.test" pingrunner/engine
     go test -mod=readonly -trimpath -tags "$tags,integration" -ldflags="-checklinkname=0" -race -c -o "$work/flows.test" pingrunner/checks
     unshare -Urn -- sh -ec 'ip link set lo up; ip addr add 192.0.2.10/32 dev lo
       "$1/engine.test" -test.v -test.timeout=35s
@@ -61,7 +61,7 @@ case "$mode" in
     mkdir experimental/mobile
     cp "$root/android/mobile/client.go" experimental/mobile/
     cp "$root/android/libbox/platform.go" experimental/libbox/pingrunner.go
-    MOBILE_TAGS="$tags,with_low_memory,badlinkname,tfogo_checklinkname0" ;;
+    MOBILE_TAGS="$tags,with_low_memory,badlinkname,tfogo_checklinkname0,$PEER_TAGS" ;;
   lab)
     name=libbox
     mkdir experimental/mobile

@@ -31,6 +31,9 @@ type Client struct {
 	pool            *pool
 	protect         protectFunc
 	running         io.Closer
+	peers           peerLink
+	peerStatus      string
+	incoming        uint16
 	started         int64
 	events          []event
 	sequence        uint64
@@ -66,6 +69,8 @@ type view struct {
 	policy.Preferences
 	Mobile      bool              `json:"mobile"`
 	Running     bool              `json:"running"`
+	Tailscale   string            `json:"tailscale,omitempty"`
+	Incoming    uint16            `json:"incoming,omitempty"`
 	Persistent  bool              `json:"persistent"`
 	Refreshable bool              `json:"refreshable"`
 	Expired     bool              `json:"expired"`
@@ -109,6 +114,7 @@ func (c *Client) expired() bool { return c.saved.Expires > 0 && time.Now().Unix(
 func (c *Client) display(p policy.Plan) *view {
 	v := &view{Preferences: p.Preferences, Mobile: c.mobile, Running: c.running != nil, Persistent: c.mobile || c.vault != nil, Refreshable: c.saved.Link != "", Expires: c.saved.Expires, Expired: c.expired(), Port: Port, Started: c.started, Undo: c.session.CanUndo(),
 		Servers: make([]displayServer, 0, len(p.Servers)), Leaders: make(map[string]string), RuleCount: len(p.Provider), Auto: c.auto, Testing: c.testCancel != nil, Finished: c.finished, Total: c.total, LastTest: c.lastTest, Events: c.events, Sequence: c.sequence}
+	v.Tailscale, v.Incoming = c.peerStatus, c.incoming
 	if v.Rules == nil {
 		v.Rules = []policy.Rule{}
 	}
@@ -296,7 +302,23 @@ func (c *Client) replacePool(protect protectFunc) error {
 	return nil
 }
 
+func (c *Client) disconnectPeers() {
+	c.mu.Lock()
+	old := c.peers
+	c.peers, c.peerStatus, c.incoming = nil, "", 0
+	if c.session.Active.Network.Tailnet {
+		network := c.session.Active.Network
+		network.Tailnet = false
+		c.session.Update(c.session.Active.Servers, network)
+	}
+	c.mu.Unlock()
+	if old != nil {
+		old.close()
+	}
+}
+
 func (c *Client) stop() error {
+	c.disconnectPeers()
 	c.mu.Lock()
 	old := c.running
 	c.running, c.started, c.auto = nil, 0, false
@@ -317,6 +339,7 @@ func (c *Client) stop() error {
 func (c *Client) Close() {
 	c.control.Lock()
 	defer c.control.Unlock()
+	c.disconnectPeers()
 	c.mu.Lock()
 	c.cancelTest()
 	old, p := c.running, c.pool

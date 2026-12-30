@@ -69,7 +69,7 @@
     if(!host || waiting || dialog.open || document.hidden) return;
     const old=state, before=revision;
     await send('state');
-    if(!old || before!==revision || old.running!==state.running || old.expired!==state.expired || old.auto!==state.auto || old.testing!==state.testing || old.finished!==state.finished || old.sequence!==state.sequence) render(true);
+    if(!old || before!==revision || old.running!==state.running || old.tailscale!==state.tailscale || old.incoming!==state.incoming || old.expired!==state.expired || old.auto!==state.auto || old.testing!==state.testing || old.finished!==state.finished || old.sequence!==state.sequence) render(true);
   }
   function boot(channel) {
     host=channel;
@@ -95,7 +95,7 @@
       ${chosen?.delay?`<span class="ping good">${latency(chosen)}</span>`:''}</div></div>
       <div class="scope"><div class="mono cyan">${state.servers.length} SERVERS</div><div class="legend">${state.ruleCount} provider rules</div></div></div>
       <div class="sub-status">${btn('coverage',icon(state.mobile?'shield':'monitor','cyan')+coverage(),'','')}
-      ${btn('privacy',icon('lock','small')+(state.mobile?'Standalone':'Tailnet separate'),'','')}
+      ${state.mobile?btn('tailnet',`<span class="${state.tailscale==='Online'?'good':''}">Tailscale · ${esc(state.tailscale||'Off')}</span>`,'',''):btn('privacy',icon('lock','small')+'Tailnet separate','','')}
       <span class="clock mono">${icon('clock')}<span id="time">—</span></span></div>`;
     clock();
     $('modes').hidden=!enabled();
@@ -111,6 +111,7 @@
     const expiry=state.expires?'Expires '+new Date(state.expires*1000).toLocaleDateString():'No expiry supplied';
     $('page').innerHTML=heading(enabled()?'SETTINGS':'GET STARTED',btn('coverage','How it works'))+`<div class="list" id="list">
       ${!enabled()?'<div class="empty">Choose a profile. Nothing starts until you press the power button.</div>':''}
+      ${state.mobile&&enabled()?buttonRow('tailnet','Tailscale',state.running?`${state.tailscale||'Off'} · Incoming ${state.incoming?'TCP '+state.incoming:'off'}`:'Start the VPN to connect','lock'):''}
       ${enabled()?buttonRow('refresh','Refresh subscription',state.refreshable?expiry:'No HTTPS refresh link','activity',!state.refreshable):''}
       ${enabled()?buttonRow('regions','Favorite regions',regionCodes().filter(c=>state.regions[c]).join(' · ') || 'Individual stars only','star'):''}
       ${enabled()?buttonRow('undo','Restore previous settings',state.undo?'Keep current prices and health':'No previous changes','clock',!state.undo):''}
@@ -182,8 +183,9 @@
   }
   function navigate(dest) { finish(); page=dest; phrase=''; search=false; render(); }
   function showCoverage() {
-    const text=state.mobile?'Android has one VPN slot. This standalone VPN routes other apps, except those excluded by Android. Leave Tailscale running if you need phone access over the tailnet.':'Set the HTTP or SOCKS5 proxy in a chosen app to '+coverage()+'. Use remote DNS with SOCKS5. Pingrunner never changes system proxy settings. Other local processes can also use the listener.';
-    modal('What is covered?',`<p>${esc(text)}</p><p class="info">Tailnet names and addresses are blocked inside Pingrunner. Access them outside the proxy through your existing Tailscale client. Local IP addresses go direct.</p><p>Global, Smart and Selective apply only to covered connections. A rule cannot change traffic outside Pingrunner.</p>${btn('close','Understood','','raised primary')}`);
+    const text=state.mobile?'Android has one VPN slot. Pingrunner routes other apps, except those excluded by Android. To reach peers, start the VPN and tap Tailscale. This enrolls a separate device. Keep your original VPN if you rely on remote access.':'Set the HTTP or SOCKS5 proxy in a chosen app to '+coverage()+'. Use remote DNS with SOCKS5. Pingrunner never changes system proxy settings. Other local processes can also use the listener.';
+    const privacy=state.mobile?'Peer addresses and names use the connected tailnet or stay blocked. Incoming access requires permission for one device and TCP port. Apps using their own encrypted DNS can hide names from Pingrunner.':'Tailnet names and addresses are blocked inside Pingrunner. Access them outside the proxy through your existing Tailscale client.';
+    modal('What is covered?',`<p>${esc(text)}</p><p class="info">${esc(privacy)} Local IP addresses go direct.</p><p>Global, Smart and Selective apply only to covered connections. A rule cannot change traffic outside Pingrunner.</p>${btn('close','Understood','','raised primary')}`);
   }
   function picker() {
     if(!enabled()) return navigate('Settings');
@@ -250,7 +252,12 @@
         await send(a); all=!state.servers.some(s=>s.favorite);navigate('Servers');toast(a==='refresh'?'Profile refreshed.':'Profile imported. Press power to start.');return;
       case 'power':
         if(!enabled()) return navigate('Settings');
+        if(state.tailscale) return modal('Stop VPN?',`<p>Stopping ends subscription routing and Tailscale. Remote access to this phone will stop. To keep public routing, disconnect only Tailscale.</p>${buttons('stopBoth','Stop VPN')}`);
         await send(state.running?'stop':'start');break;
+      case 'stopBoth':await send('stop');break;
+      case 'tailnet':
+        if(!state.running) return showCoverage();
+        await send('tailnet');break;
       case 'pick':return picker();
       case 'browse':case 'all':case 'favorites':all=a!=='favorites';order=0;return navigate('Servers');
       case 'search':search=!search;phrase='';servers();$('find')?.focus();return;

@@ -33,13 +33,14 @@ def bundle(target, files):
 if mode in ('linux', 'app-linux'):
     live = mode == 'app-linux'
     cache = Path(os.environ['CACHE']) if live else out
-    directory = out/('Pingrunner-Linux-v2' if live else 'Pingrunner-Linux-v1')
+    directory = out/('Pingrunner-Linux-v3' if live else 'Pingrunner-Linux-v1')
     directory.mkdir(exist_ok=True)
     members = []
     files = [(root/'desktop/linux'/('live' if live else 'pingrunner'), 'pingrunner'), (root/'ui/icon.png', 'icon.png'),
              (cache/('Pingrunner.html' if live else 'Pingrunner-v1.html'), 'Pingrunner.html'), (root/'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md')]
     if live:
         files.append((cache/'pingrunner-core', 'pingrunner-core'))
+        files.append((root/'LICENSE', 'LICENSE'))
     for source, name in files:
         target = directory/name
         shutil.copyfile(source, target)
@@ -49,11 +50,11 @@ if mode in ('linux', 'app-linux'):
 elif mode == 'source':
     check('source')
     names = (root/'tools/public-files.txt').read_text().splitlines()
-    bundle(out/'Pingrunner-source-v2.zip', [(root/name, Path('pingrunner')/name) for name in names])
+    bundle(out/'Pingrunner-source-v3.zip', [(root/name, Path('pingrunner')/name) for name in names])
 elif mode == 'verify':
     packages = sorted(out.glob('Pingrunner-*.*'))
-    allowed = {'Pingrunner-source-v2.zip', 'Pingrunner-Linux-v2.zip',
-               'Pingrunner-macOS-v2.zip', 'Pingrunner-Android-v2.apk'}
+    allowed = {'Pingrunner-source-v3.zip', 'Pingrunner-Linux-v3.zip',
+               'Pingrunner-macOS-v3.zip', 'Pingrunner-Android-v3.apk'}
     if any(path.name not in allowed for path in packages):
         raise SystemExit('Unexpected artifact. Keep test tools and local data outside the app directory.')
     if not packages:

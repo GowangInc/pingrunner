@@ -70,6 +70,24 @@ type router struct {
 	client *Client
 }
 
+// Only the native Android service can attach a peer transport. It never
+// receives a public dialer, a subscription, or a fallback destination.
+type peerLink interface {
+	dial(context.Context, string, M.Socksaddr) (net.Conn, error)
+	networkChanged()
+	close()
+}
+
+func (r *router) InterfaceUpdated(context.Context) {
+	c := r.client
+	c.mu.Lock()
+	link := c.peers
+	c.mu.Unlock()
+	if link != nil {
+		link.networkChanged()
+	}
+}
+
 func (c *Client) openEngine(ctx context.Context, port int) (io.Closer, error) {
 	if !c.mobile {
 		ctx = include.Context(ctx)
@@ -140,6 +158,7 @@ func (r *router) DialContext(ctx context.Context, network string, dst M.Socksadd
 	f := policy.Flow{Host: dst.AddrString(), App: owner(ctx, c.mobile)}
 	c.mu.Lock()
 	p, nodes, protect, revision := c.session.Active, c.pool, c.protect, c.session.Generation
+	link := c.peers
 	if c.expired() {
 		p.Enabled = false
 	}
@@ -156,6 +175,12 @@ func (r *router) DialContext(ctx context.Context, network string, dst M.Socksadd
 	if d.Blocked {
 		return nil, errDenied
 	}
+	if d.Via == policy.Private {
+		if link == nil {
+			return nil, errDenied
+		}
+		return link.dial(ctx, network, dst)
+	}
 	// A rule edit or inventory change during lookup must not dispatch an
 	// obsolete Favorites decision. Sockets already open continue unaffected.
 	c.mu.Lock()
@@ -168,7 +193,6 @@ func (r *router) DialContext(ctx context.Context, network string, dst M.Socksadd
 		dst = M.Socksaddr{Addr: resolved, Port: dst.Port}
 	}
 	if d.Via == policy.Direct {
-		// Private DNS belongs to the OS outside this standalone client.
 		// Never forward an internal name to an upstream resolver.
 		if dst.IsDomain() && !policy.PublicHost(dst.Fqdn) {
 			return nil, errDenied
