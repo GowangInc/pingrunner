@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; img-src data:; style-src 'sha256-STYLE_HASH'; script-src 'sha256-SCRIPT_HASH' 'wasm-unsafe-eval'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161629">
+<title>Pingrunner · Offline Demo</title>
+<link rel="icon" href="data:image/png;base64,ICON_DATA">
+<style>STYLE_DATA</style>
+</head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></symbol>
+<symbol id="i-servers" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="1.5"/><rect x="2" y="14" width="20" height="7" rx="1.5"/><path d="M6 6.5h.3M6 17.5h.3M14 6.5h4M14 17.5h4"/></symbol>
+<symbol id="i-routes" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.6"/><circle cx="19" cy="6" r="2.6"/><path d="M8 18h9a3 3 0 1 0 0-6H7a3 3 0 1 1 0-6h9"/></symbol>
+<symbol id="i-activity" viewBox="0 0 24 24"><path d="M1 12h5l3-10 5 20 3-10h6"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 2 4 0 .6 2.4 2 .9 2.2-1.2 2.9 3-1.2 2.1.8 2 2.2.7v3.6l-2.5.6-.8 2 1.1 2.1-2.9 2.5-2.2-1.1-1.9.8-.5 2.2h-4l-.6-2.2-2-.8-2 1.2-2.8-2.8 1-2.1-.8-1.9L.5 15v-3.5l2.2-.6.8-2-1.1-2 2.8-2.8 2.1 1.1 2-.8Z" transform="translate(1 0) scale(.91)"/><circle cx="12" cy="12" r="3.8"/></symbol>
+<symbol id="i-selective" viewBox="0 0 24 24"><rect x="2" y="3" width="7" height="7" rx=".5"/><rect x="2" y="15" width="7" height="7" rx=".5"/><rect x="14" y="15" width="7" height="7" rx=".5"/><path d="m13 6 3 3 6-7"/></symbol>
+<symbol id="i-smart" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11 1h9l-6 9h6L6 24l4-11H4Z"/></symbol>
+<symbol id="i-global" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="1"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Zm-5 10 3 3 6-7"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M2 12h19m-8-8 8 8-8 8"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.4 7 .9-5.2 5 1.4 7-6.3-3.5-6.3 3.5 1.4-7-5.2-5 7-.9Z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="1.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M4 4 20 20M20 4 4 20"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M10 18h4"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l5 3"/></symbol>
+</defs></svg>
+<main id="case" aria-label="Pingrunner offline routing demo">
+  <header class="titlebar"><span class="chev" aria-hidden="true">≫</span><b>PINGRUNNER</b><span class="groove"></span><button id="about" data-act="about">OFFLINE DEMO</button><button id="layout" data-act="layout" aria-label="Change preview device"></button></header>
+  <img class="banner" src="data:image/png;base64,BANNER_DATA" alt="Pingrunner · VPN and route control">
+  <div id="loading" role="status">Starting the offline route planner…</div>
+  <section id="status" class="screen" aria-label="Simulated network status" hidden></section>
+  <section id="modes" class="bar" aria-label="Routing mode" hidden></section>
+  <section id="page" aria-label="Controls" hidden></section>
+  <aside id="strip" class="inset" hidden></aside>
+  <nav id="nav" class="bar" aria-label="Main navigation" hidden></nav>
+  <div id="announce" role="status" aria-live="polite"></div>
+</main>
+<dialog id="dialog" aria-labelledby="title"><div class="dialog-top"><span class="chev" aria-hidden="true">≫</span><h2 id="title"></h2><span class="groove"></span><button data-act="close" aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="body"></div></dialog>
+<noscript>Enable JavaScript to use the local route planner.</noscript>
+<script>SCRIPT_DATA</script>
+</body></html>

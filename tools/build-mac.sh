@@ -1,0 +1,24 @@
+#!/bin/bash
+# Run on macOS from a staging directory containing only these five inputs.
+set -euo pipefail
+out='Pingrunner Demo.app/Contents'
+mkdir -p "$out/MacOS" "$out/Resources" Runner.iconset
+cp Info.plist "$out/Info.plist"
+cp Pingrunner.html THIRD_PARTY_NOTICES.md "$out/Resources/"
+for n in 16 32 128 256 512; do
+    for scale in 1 2; do
+        suffix=''; if [ "$scale" = 2 ]; then suffix='@2x'; fi
+        dim=$((n * scale))
+        sips -z "$dim" "$dim" icon.png --out "Runner.iconset/icon_${n}x${n}${suffix}.png" >/dev/null
+    done
+done
+iconutil -c icns Runner.iconset -o "$out/Resources/Runner.icns"
+for arch in arm64 x86_64; do
+    xcrun swiftc -O -target "$arch-apple-macos13.0" -framework AppKit -framework WebKit App.swift -o "Preview-$arch"
+done
+lipo -create Preview-arm64 Preview-x86_64 -output "$out/MacOS/Pingrunner"
+lipo -archs "$out/MacOS/Pingrunner"
+plutil -lint "$out/Info.plist"
+codesign --force --sign - 'Pingrunner Demo.app'
+codesign --verify --strict --verbose 'Pingrunner Demo.app'
+COPYFILE_DISABLE=1 /usr/bin/zip -q -X -r Pingrunner-macOS-v1.zip 'Pingrunner Demo.app'

@@ -1,0 +1,17 @@
+[
+  {"host":"direct.example",       "selective":"direct", "smart":"direct", "global":"direct"},
+  {"host":"127.0.0.1",            "selective":"direct", "smart":"direct", "global":"direct", "udp":true},
+  {"host":"pin.example",          "selective":"trojan", "smart":"trojan", "global":"anytls", "udp":true},
+  {"host":"news.example",         "selective":"direct", "smart":"anytls", "global":"anytls"},
+  {"host":"kids.video.example",   "selective":"direct", "smart":"trojan", "global":"anytls"},
+  {"host":"live.video.example",   "selective":"direct", "smart":"anytls", "global":"anytls"},
+  {"host":"my-stream.example",    "selective":"direct", "smart":"trojan", "global":"anytls"},
+  {"host":"192.0.2.44",                                "smart":"trojan", "global":"anytls", "udp":true},
+  {"host":"2001:db8::12",                              "smart":"anytls", "global":"anytls", "udp":true},
+  {"host":"198.51.100.7",         "selective":"reject", "smart":"reject", "global":"reject"},
+  {"host":"private.team.example", "selective":"reject", "smart":"reject", "global":"reject"},
+  {"host":"peer.ts.net",          "selective":"reject", "smart":"reject", "global":"reject"},
+  {"host":"peer",                 "selective":"reject", "smart":"reject", "global":"reject"},
+  {"host":"refused.example",      "selective":"reject", "smart":"reject", "global":"reject"},
+  {"host":"doubled.example",      "selective":"reject", "smart":"reject", "global":"anytls"}
+]
