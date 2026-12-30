@@ -99,6 +99,36 @@ func TestPrivateSnapshot(t *testing.T) {
 	}
 }
 
+func TestSelectedServerCheck(t *testing.T) {
+	text, _ := fixture()
+	c := New(false)
+	defer c.Close()
+	r := invoke(t, c, request{Op: "file", Payload: base64.StdEncoding.EncodeToString([]byte(text))}, true)
+	pin := r.State.Current.Server
+	// A passing neighbor must not make a failed pin startable.
+	for _, step := range []struct{ index, delay int }{{1, 14}, {0, 0}, {0, 35}} {
+		ctx, cancel := context.WithCancel(context.Background())
+		c.round++
+		c.testCancel = cancel
+		c.runTest(ctx, c.round, c.pool, []int{step.index}, func(context.Context, *pool, string) int { return step.delay })
+		cancel()
+		before := r.Revision
+		r = invoke(t, c, request{Op: "state"}, true)
+		v := r.State
+		if r.Revision != before+1 || v.Testing || v.Running || v.Selection != "fav:"+pin || v.Servers[1].Delay != 14 {
+			t.Fatal("single check changed the selection, listener or unrelated results")
+		}
+		if step.index == 0 && step.delay == 0 {
+			if !v.Current.Blocked || v.Current.Server != "" || v.Leaders["US"] != v.Servers[1].ID {
+				t.Fatal("failed pin silently followed its regional winner")
+			}
+			invoke(t, c, request{Op: "start"}, false)
+		} else if v.Current.Server != pin || v.Servers[step.index].Delay != step.delay {
+			t.Fatal("successful retest did not restore the pinned route")
+		}
+	}
+}
+
 func TestRegionalChecks(t *testing.T) {
 	text, _ := fixture()
 	c := New(true)

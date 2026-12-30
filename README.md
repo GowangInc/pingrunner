@@ -21,10 +21,11 @@ Both screenshots use a test profile. The Android emulator is connected to an iso
 
 ## Connect
 
-1. Choose **Import HTTPS link** or **Open Clash YAML**. On desktop, **Copy from Clash Verge** reads the selected profile and, when available, its HTTPS refresh link. It does not change Verge. Review the default server before starting.
-2. Press **power**. On desktop, set the proxy **in the app you want to route** to `127.0.0.1:9368`. Use remote DNS with SOCKS5. No system proxy, DNS setting or existing listener is replaced. Other local processes can use the listener while it is on.
-3. On Android, review the VPN prompt and approve it only on a device where you can safely use the VPN slot. Pingrunner captures IPv4 and IPv6 from other apps, subject to Android exclusions. Stop from the app or VPN notification.
-4. Open **Activity** to see which rule and server handled a connection. A successful dial does not prove the site replied. **Explain route** predicts a decision without making a request or looking up a name.
+1. Choose **Import HTTPS link** or **Open Clash YAML**. On desktop, **Copy from Clash Verge** reads the selected profile and, when available, its HTTPS refresh link. It does not change Verge.
+2. Choose **Test & start** to check the default server before starting. If it fails, choose **Test favorites**, select a working server and confirm **Use server**. For a server that already passed, choose **Start proxy** or **Start VPN**. To start without checking an untested server, open the default server menu.
+3. On desktop, choose **Set up an app**. Set the HTTP or SOCKS5 proxy **in the app you want to route** to `127.0.0.1:9368`. Use remote DNS with SOCKS5. No system proxy, DNS setting or existing listener is replaced. Other local processes can use the listener while it is on.
+4. On Android, review the VPN prompt and approve it only on a device where you can safely use the VPN slot. Pingrunner captures IPv4 and IPv6 from other apps, subject to Android exclusions. Stop from the app or VPN notification.
+5. Open **Activity** to see which rule and server handled a connection. A successful dial does not prove the site replied. **Explain route** predicts a decision without making a request or looking up a name.
 
 Closing the desktop window keeps the proxy running. Use the tray or menu bar to reopen it, or quit to stop it. On restart, the profile loads with routing off. **Settings → Refresh subscription** updates a linked profile. A failed download or invalid replacement leaves the last profile intact.
 
@@ -42,8 +43,8 @@ On desktop, keep the existing Tailscale client and bypass the app proxy for peer
 ## Servers and routing
 
 - **Favorites** starts with US and Hong Kong. Add regions or star individual servers in **All Servers**. Individual choices override a region. Double-rate and ambiguous entries stay out of Favorites.
-- **Test all** sends an HTTPS request to `www.gstatic.com/generate_204` through each Favorite, two at a time, including entries hidden by a search. Only HTTP 204 counts. This measures response time in milliseconds, not download bandwidth, and uses subscription data. **Auto 5m** repeats while the app is visible with no dialog open, on unmetered networks only on Android. It backs off after failed rounds.
-- The fastest responding eligible Favorite in each region appears first, then the others. Choose a region to follow its winner, or pin one server. Regional choices require a fresh successful test after launch and never fall back to another country. If a test fails, retest or choose another server.
+- **Test favorites** works from either list. It sends an HTTPS request to `www.gstatic.com/generate_204` through each Favorite, two at a time, including entries hidden by a search. Only HTTP 204 counts. This measures response time in milliseconds, not download bandwidth, and uses subscription data. **Auto 5m** repeats while the app is visible with no dialog open, on unmetered networks only on Android. It backs off after failed rounds.
+- The fastest responding eligible Favorite in each region appears first. Open the default server menu to follow a region’s winner, or choose a row to keep one server. **Regions** edits which countries appear in Favorites. Regional choices require a fresh successful test after launch and never fall back to another country. If a test fails, retest or choose another server.
 - **Selective** sends unmatched public traffic direct. **Smart** follows the imported rule order after your own rules. **Global** uses the default server for covered public traffic, keeping explicit Direct and Block rules. It pauses other overrides. These modes do not expand which traffic the app receives.
 - **Routes** accepts an executable name on desktop, an Android package name, an exact domain, a suffix or an IP network. Use the app name shown in Activity. If the OS cannot identify an app, a potentially matching app rule blocks rather than guessing. IP rules require a known address. Preview changes before applying. Changes affect new connections. Undo restores settings, not earlier prices or health results.
 

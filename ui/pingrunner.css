@@ -21,4 +21,113 @@ body.phone #case{width:min(394px,100%);height:min(817px,100dvh);min-height:660px
 .identity{display:flex;align-items:center;justify-content:space-between;gap:5px;flex:1;min-width:0}.fastest{font:700 10px/1.4 var(--mono);letter-spacing:.3px;white-space:nowrap;background:#172a2e;color:var(--lime);padding:1px 6px;border:1px solid #678954}.chosen-row .fastest{background:#201740;border-color:#b9e199}
 body.phone .tests{height:47px;padding:2px 6px;gap:7px}body.phone .tests button{font-size:12px;gap:5px}body.phone .tests .raised{padding-inline:7px}body.phone .sample{font-size:11px}body.phone .tests [data-act=sort]{font-size:10px;padding-left:7px}body.phone .identity{align-items:start;flex-direction:column;gap:3px}body.phone .identity .clamp{max-width:100%}body.phone .fastest{font-size:9px;padding:0 4px;line-height:1.25}
 @media(max-width:365px){body.phone .tests{gap:4px;padding-inline:3px}body.phone .tests .icon{display:none}body.phone .tests .raised{padding-inline:6px}body.phone .sample{font-size:10px}body.phone .switch{width:25px}body.phone .switch:before{width:10px}}
+/* Native controls share the artwork and dialog styles with the offline demo. */
+.live #case{gap:8px;padding:8px;background:linear-gradient(155deg,#373950,#191a2f 33%,#25243d);box-shadow:inset 0 0 0 1px #818199,inset 0 0 0 3px #38384e,0 12px 40px #0008}
+.live .titlebar{margin:0;padding:0 10px 0 0;gap:12px;flex:none;min-height:0;background:linear-gradient(105deg,#080918 45%,#222039);border:1px solid #51516e;box-shadow:none}
+.live .titlebar .banner{width:min(65%,246px);height:auto;box-shadow:none}
+.live .titlebar #about{font:600 14px var(--face);color:#ede6ff;background:#2e294c;border:1px solid #66588d;min-width:64px;height:36px;letter-spacing:0}
+.live .screen,.live .list,.live .bar{border:1px solid #51516b;box-shadow:inset 0 1px 2px #060714}
+.live .screen{background:linear-gradient(112deg,#101323,#19182d)}
+.live .raised,.live .bar>button{background:linear-gradient(#35364f,#26273e);border:1px solid #454862;box-shadow:inset 0 1px #5a5d78;min-height:36px;text-shadow:none}
+.live .primary,.live .bar>button[aria-pressed=true]{background:linear-gradient(#8855ea,#5f30b4);border:1px solid #a47aff;box-shadow:inset 0 1px #b69afa,inset 0 -1px #42157e}
+.live .connection,.live .selection,.live .access button{display:flex;align-items:center;gap:12px;padding:0 14px}
+.live .connection{min-height:68px;padding-block:8px}
+.live .connection h1{display:flex;align-items:center;gap:10px;font:700 23px/1.15 var(--face);letter-spacing:-.45px}
+.live #time{font-size:13px;font-weight:400;letter-spacing:0}
+.live .lamp{width:10px;height:10px;border-radius:50%;background:#9394ac;box-shadow:0 0 0 3px #292b42}
+.live .good .lamp{background:var(--lime);box-shadow:0 0 0 3px #26332e,0 0 12px #baff5e70}
+.live .scope-note{display:block;color:#cdcde0;font:13px/1.25 var(--face);margin-top:4px}
+.live .connect{min-height:44px;padding-inline:16px;font-size:16px;gap:8px;flex:none}
+.live .connect:disabled{background:#312c49;color:#c1bbd8;border-color:#52516e;box-shadow:none}
+.live .selection{border-top:1px solid #373851;background:#0c0d19;gap:10px}
+.live .selected-server{justify-content:start;flex:1;gap:12px;min-height:56px;text-align:left}
+.live .identity{flex-direction:column;align-items:start;gap:3px;line-height:1.2}
+.live .identity .clamp{max-width:100%}
+.live .identity small{font-size:12px;font-weight:450;color:#c2c4da}
+.live .selected-server b{font-size:17px}
+.live .check-one{min-width:88px;min-height:38px;background:#1c1f32;border:1px solid #3e435e;font:600 13px var(--mono);padding:0 9px}
+.live .access button{width:100%;min-height:38px;font-size:14px;color:var(--aqua);border-top:1px solid #393950;background:#1b1d32;gap:8px}
+.live .access .mono{font:13px var(--mono);color:#ebeaff}
+.live #modes{height:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:2px 2px 0;gap:2px}
+.live #modes button{min-height:38px}
+.live .mode-hint{grid-column:1/-1;text-align:center;padding:4px 7px 6px;font-size:13px;line-height:1.25;color:#d0d2e6}
+.live #strip{font-size:14px;line-height:1.3;color:#ffe094;min-height:0;background:#302539;border:1px solid #ac8053;box-shadow:none;padding:8px 12px}
+.live .tools{gap:4px;height:40px}
+.live .tools .raised{flex:auto;font-size:14px;white-space:nowrap}
+.live .tools .raised[aria-pressed=true]{background:#17192a;color:var(--aqua);border-color:#5d918e;box-shadow:inset 0 2px var(--aqua)}
+.live .tools .search{flex:none;margin:0;width:42px}
+.live .tests{height:49px;gap:12px;border:1px solid #51516b;border-bottom:0;padding:4px 10px 4px 6px;background:#1b1c30}
+.live .tests .raised{color:var(--aqua);background:#1d323e;border-color:#477278;box-shadow:none}
+.live .tests .raised:disabled{color:var(--muted);border-color:#494958;background:#2b2c40}
+.live .tests button{font-size:14px}
+.live .tests [data-act=sort]{font:600 13px var(--mono);padding-left:12px;letter-spacing:0}
+.live .sample{font-size:13px}
+.live .sample small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.live .row{height:54px;min-height:54px;max-height:none;background-color:#101120}
+.live .row:nth-child(even){background-color:#18192a}
+.live .row:hover{background-color:#26253f}
+.live .row.chosen-row{background:linear-gradient(100deg,#503394,#302157);box-shadow:inset 3px 0 var(--aqua)}
+.live .chosen-row .server:before{display:none}
+.live .chosen-row .identity small{color:#eee6ff}
+.live .server{display:flex;gap:12px;padding:0 0 0 14px;font-size:15px}
+.live .server .result{font:500 13px var(--mono);text-align:right;min-width:84px;white-space:nowrap}
+.live .fastest{font:600 11px var(--face);padding:2px 6px;background:#192f2e;border:1px solid #487362;color:#bdff91}
+.live .star{width:48px}
+.live #nav{height:47px}
+.live #nav button[aria-current=page]{background:#111322;color:var(--aqua);box-shadow:inset 0 2px var(--aqua)}
+.live .route{padding-block:8px;min-height:54px}
+.live .route small{font-size:13px}
+.live .summary b{min-width:0;overflow-wrap:anywhere}
+.live #body summary{cursor:pointer;color:var(--aqua)}
+.live #body details[open] summary{margin-bottom:8px}
+.live #body .raised{min-height:42px}
+.live.phone #case{gap:7px;min-height:600px}
+.live.phone #case .titlebar{margin-bottom:0}
+.live.phone .connection,.live.phone .selection,.live.phone .access button{padding-inline:11px;gap:8px}
+.live.phone .connection h1{font-size:20px}
+.live.phone .connect{padding-inline:10px;font-size:14px;gap:6px}
+.live.phone .scope-note,.live.phone .mode-hint{font-size:12px}
+.live.phone .access button{min-height:44px;font-size:13px}
+.live.phone .selected-server{gap:9px}
+.live.phone .selected-server b{font-size:16px}
+.live.phone .check-one{min-height:44px}
+.live.phone .tools{height:44px;gap:2px}
+.live.phone .tools .raised{font-size:13px}
+.live.phone #modes button{min-height:42px}
+.live.phone .tests{gap:7px;height:50px;padding:3px}
+.live.phone .tests button{font-size:12px;gap:4px}
+.live.phone .tests [data-act=sort]{font-size:12px;padding-inline:6px 4px;white-space:nowrap}
+.live.phone .tests .raised{padding-inline:6px}
+.live.phone .sample{font-size:12px}
+.live.phone .sample small{font-size:10px}
+.live.phone .server{gap:7px;font-size:14px;padding-left:10px}
+.live.phone .server .result{font-size:12px;min-width:72px}
+.live.phone .fastest{font-size:10px;padding:2px 4px}
+.live.phone .star{width:44px}
+.live.phone #nav{height:56px}
+.live.phone #strip{font-size:13px;padding:6px 9px}
+@media(max-width:390px){
+  .live.phone .tests .icon{display:none}
+  .live.phone .tests .sample small span,.live.phone #time{display:none}
+  .live.phone .tests{gap:5px}
+  .live.phone .switch{width:24px}
+  .live.phone .switch:before{width:9px}
+  .live.phone .tools .raised{font-size:12px}
+}
+@media(max-width:350px){
+  .live.phone .connect .icon,.live.phone .access .icon:first-child{display:none}
+  .live.phone .access button{font-size:12px;gap:5px}
+  .live.phone .server{gap:5px}
+  .live.phone .server .result{min-width:66px;font-size:11px}
+  .live.phone .tests button,.live.phone .tests [data-act=sort]{font-size:11px}
+  .live.phone .tools .raised{padding-inline:1px}
+  .live.phone .tools .search{width:38px}
+}
+@media(max-height:665px){
+  .live #case{gap:5px}
+  .live .titlebar .banner{width:165px}
+  .live .connection{min-height:58px}
+  .live .selected-server{min-height:49px}
+  .live .row{height:48px;min-height:48px}
+}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}

@@ -1,4 +1,9 @@
 #!/usr/bin/python3 -I
+import os
+
+# WebKit's accelerated path paints blank on this NVIDIA/X11 session, so the
+# small popup renders in software. Must be set before WebKit is imported.
+os.environ.setdefault('WEBKIT_DISABLE_COMPOSITING_MODE', '1')
 import base64
 import fcntl
 import json
@@ -334,6 +339,7 @@ incoming = queue.Queue(maxsize=1)
 loaded = quitting = False
 window = Gtk.Window(title='Pingrunner')
 window.set_default_size(548, 722)
+window.set_resizable(False)
 window.set_position(Gtk.WindowPosition.CENTER)
 window.set_icon_from_file(str(ASSETS / 'icon.png'))
 window.connect('delete-event', hide)
@@ -385,4 +391,5 @@ for sig in (signal.SIGINT, signal.SIGTERM):
 threading.Thread(target=Core().run).start()
 view.load_uri(PAGE)
 window.show_all()
+window.present()
 Gtk.main()

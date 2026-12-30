@@ -189,9 +189,9 @@ func (r *router) DialContext(ctx context.Context, network string, dst M.Socksadd
 	if stale {
 		return nil, policy.ErrStale
 	}
-	if resolved.IsValid() {
-		dst = M.Socksaddr{Addr: resolved, Port: dst.Port}
-	}
+	// The resolved address exists only to match provider CIDR and country
+	// rules. Keep the hostname for dialing: local resolvers on this network
+	// can return poisoned addresses, while the node resolves the name itself.
 	if d.Via == policy.Direct {
 		// Never forward an internal name to an upstream resolver.
 		if dst.IsDomain() && !policy.PublicHost(dst.Fqdn) {

@@ -17,6 +17,7 @@ import (
 
 const Port = 9368
 const MaxRequest = 5 << 20
+const AppVersion = "3.0.1"
 
 // Native requests are serialized. Packet dispatch takes an immutable plan
 // under mu and releases it before dialing, resolving or relaying any bytes.
@@ -67,6 +68,7 @@ type displayServer struct {
 
 type view struct {
 	policy.Preferences
+	Version     string            `json:"version"`
 	Mobile      bool              `json:"mobile"`
 	Running     bool              `json:"running"`
 	Tailscale   string            `json:"tailscale,omitempty"`
@@ -112,7 +114,7 @@ type response struct {
 func (c *Client) expired() bool { return c.saved.Expires > 0 && time.Now().Unix() >= c.saved.Expires }
 
 func (c *Client) display(p policy.Plan) *view {
-	v := &view{Preferences: p.Preferences, Mobile: c.mobile, Running: c.running != nil, Persistent: c.mobile || c.vault != nil, Refreshable: c.saved.Link != "", Expires: c.saved.Expires, Expired: c.expired(), Port: Port, Started: c.started, Undo: c.session.CanUndo(),
+	v := &view{Version: AppVersion, Preferences: p.Preferences, Mobile: c.mobile, Running: c.running != nil, Persistent: c.mobile || c.vault != nil, Refreshable: c.saved.Link != "", Expires: c.saved.Expires, Expired: c.expired(), Port: Port, Started: c.started, Undo: c.session.CanUndo(),
 		Servers: make([]displayServer, 0, len(p.Servers)), Leaders: make(map[string]string), RuleCount: len(p.Provider), Auto: c.auto, Testing: c.testCancel != nil, Finished: c.finished, Total: c.total, LastTest: c.lastTest, Events: c.events, Sequence: c.sequence}
 	v.Tailscale, v.Incoming = c.peerStatus, c.incoming
 	if v.Rules == nil {
