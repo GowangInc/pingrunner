@@ -25,6 +25,8 @@
   let page = phoneLayout ? 'Routes' : 'Servers';
   let state, rev = 0, all = false, phrase = '', filtering = false, order = 0;
   let selectedFlow, returnFocus, toastTimer, startTime = Date.now();
+  let autoCheck = false, nextCheck = 0;
+  const checkPeriod = 30;
   const server = (id, v=state) => v.servers.find(s=>s.id===id);
   const matches = (a,b) => a.via===b.via && a.server===b.server && a.blocked===b.blocked && a.reason===b.reason;
   const label = (via,v=state) => {
@@ -91,12 +93,31 @@
     const length=Math.floor((Date.now()-startTime)/1000);
     $('time').textContent=state.enabled?`${String(Math.floor(length/3600)).padStart(2,'0')}:${String(Math.floor(length/60)%60).padStart(2,'0')}:${String(length%60).padStart(2,'0')}`:'—';
   }
+  function checkFavorites() {
+    const focused=document.activeElement?.closest('button[data-act]');
+    send('latency');
+    nextCheck=Date.now()+checkPeriod*1000;
+    render(true);
+    if(focused && !focused.isConnected) {
+      const same=Array.from(document.querySelectorAll('#case button[data-act]')).find(b=>b.dataset.act===focused.dataset.act && b.dataset.val===focused.dataset.val);
+      same?.focus({preventScroll:true});
+    }
+  }
   function servers() {
+    const favorites=state.servers.filter(s=>s.favorite);
+    const total=favorites.length, passed=favorites.filter(s=>s.online && s.verified && s.delay>0).length;
+    const sample=state.round?`Sample ${state.round}`:'Sample';
+    const sort=btn('sort','PING '+(order===1?'↑':order===-1?'↓':'↕'),'','','Sort by latency');
+    const tests=`<div class="tests">
+      <button data-act="latency" class="raised primary" aria-label="Test all ${total} favorites with sample latency" ${total?'':'disabled'}>${icon('activity')}Test all ${total}</button>
+      <span role="status" class="sample mono ${passed<total?'warn':'dim'}">${sample}${passed<total?` · ${passed}/${total} online`:''}</span>
+      <button data-act="auto" role="switch" aria-checked="${autoCheck}" aria-label="Automatically retest favorites every ${checkPeriod} seconds" ${total?'':'disabled'}><span aria-hidden="true" class="switch"></span>Auto ${checkPeriod}s</button>
+      ${sort}</div>`;
     $('page').innerHTML=`<div class="tools">${btn('favorites',`<span class="yellow">${icon('star')}</span>Favorites`,'','raised '+(!all?'active':''))}
       ${btn('all','All Servers','','raised '+(all?'active':''))}<span class="groove"></span>${btn('regions','Regions '+icon('down','small'),'','raised region')}
       ${btn('search',icon(filtering?'close':'search'),'','raised search',filtering?'Clear search':'Search servers')}</div>
       ${filtering?`<div class="searchline"><input id="find" type="search" aria-label="Search servers" placeholder="Name, region or protocol" value="${esc(phrase)}" maxlength="64" autocomplete="off"></div>`:''}
-      <div class="head"><span>SERVER</span><span>RATE</span>${btn('sort','PING '+(order===1?'↑':order===-1?'↓':'↕'),'','','Sort by latency')}</div>
+      ${all?`<div class="head"><span>SERVER</span><span>RATE</span>${sort}</div>`:tests}
       <div class="list" id="list" tabindex="0" role="region" aria-label="${all?'All servers':'Favorite servers'}"></div>`;
     rows();
     if(filtering) $('find').addEventListener('input',e=>{phrase=e.target.value;rows();});
@@ -104,12 +125,16 @@
   function rows() {
     const text=phrase.toLowerCase().trim();
     const list=state.servers.filter(s=>(all||s.favorite) && `${s.name} ${s.region} ${regions[s.region]} ${s.protocol}`.toLowerCase().includes(text));
-    if(order) list.sort((a,b)=>a.online===b.online?(a.delay-b.delay)*order:Number(b.online)-Number(a.online));
+    const leader=s=>!all && state.leaders[s.region]===s.id;
+    if(!all || order) list.sort((a,b)=>{
+      if(!order && leader(a)!==leader(b)) return leader(a)?-1:1;
+      return Number(b.online)-Number(a.online) || (a.delay-b.delay)*(order||1);
+    });
     $('list').innerHTML=list.map(s=>{
       const current=['fav:'+s.id,'server:'+s.id].includes(state.selection);
       const why=s.exclusion || (s.favorite?'Remove from Favorites':'Add to Favorites');
       return `<div class="row ${current?'chosen-row':''}"><button data-act="server" data-val="${s.id}" class="server" aria-pressed="${current}">
-        <span class="name">${flag(s.region)}<span class="clamp">${esc(s.name)}</span></span><span class="rate ${s.exclusion?'warn':''}">${s.rate}×</span>
+        <span class="name">${flag(s.region)}<span class="identity"><span class="clamp">${esc(s.name)}</span>${leader(s)?`<span class="fastest">${s.region} FASTEST</span>`:''}</span></span><span class="rate ${s.exclusion?'warn':''}">${s.rate}×</span>
         <span class="ping">${s.online?signal(s.delay)+s.delay+' ms':'Offline'}</span></button>
         <button data-act="star" data-val="${s.id}" class="star ${s.favorite?'starred':''}" title="${esc(why)}" aria-label="${esc(s.name+': '+why)}" ${s.exclusion?'disabled':''} aria-pressed="${s.favorite}">${icon(s.exclusion?'lock':'star')}</button></div>`;
     }).join('') || `<div class="empty">${phrase?'No servers match this search.':'No favorites yet. Choose a region or star an individual server.'}<br>${btn('all','View all servers')}</div>`;
@@ -137,6 +162,7 @@
   }
   function render(keep=false) {
     const top=keep && $('list')?$('list').scrollTop:0;
+    if(!state.servers.some(s=>s.favorite)) autoCheck=false;
     status();
     ({Servers:servers,Routes:routes,Activity:activity,Settings:settings})[page]();
     if(top && $('list')) $('list').scrollTop=top;
@@ -154,7 +180,7 @@
       <div class="scroller">${Object.entries(regions).map(([code,name])=>btn('region',`${flag(code)}<span class="grow clamp">${name}</span><span class="${state.regions[code]?'good':'dim'}">${state.regions[code]?'Included':'Add'}</span>`,code,'route')).join('')}</div>${btn('close','Done')}`);
   }
   function picker() {
-    const pools=Object.keys(regions).filter(code=>state.servers.some(s=>s.region===code && s.favorite && s.verified && s.eligible && s.online));
+    const pools=Object.keys(regions).filter(code=>state.leaders[code]);
     modal('Default server',`<p>App and site rules can choose a different server. Select a region to use its fastest eligible favorite.</p><div class="scroller">${pools.map(code=>btn('pool',`${flag(code)}<span class="grow clamp">${code} Favorites</span><span class="cyan">Auto</span>` ,code,'route')).join('')}</div>${btn('browse','Pick a specific server','','raised primary')}`);
   }
   function preview(edit,title,note='') {
@@ -240,12 +266,18 @@
   }
   function attempt(fn) { try { fn(); } catch(err) { if(dialog.open && $('error')) $('error').textContent=err.message; else toast(err.message); } }
   const actions={
-    about:()=>modal('Pingrunner · demo v1',`<p>${aboutText}</p><p><b>Servers:</b> select a favorite or use All Servers. A locked star marks a 2× entry.</p><p><b>Routes:</b> choose apps, domains or networks. Preview before applying.</p><p><b>Activity:</b> test where a connection would go. Try a failure from Settings.</p>${btn('close','Got it','','raised primary')}`),
+    about:()=>modal('Pingrunner · demo v1',`<p>${aboutText}</p><p><b>Servers:</b> Test all updates sample latency for every favorite, even during a search. Auto repeats every ${checkPeriod} seconds while the demo is visible. Regional choices follow the fastest eligible server. Pins stay fixed.</p><p><b>Routes:</b> choose apps, domains or networks. Preview before applying.</p><p><b>Activity:</b> test where a connection would go. Try a failure from Settings.</p>${btn('close','Got it','','raised primary')}`),
     layout:()=>{location.hash=phoneLayout?'desktop':'phone';location.reload();},
     power:()=>preview({kind:'power'},state.enabled?'Pause subscription routing?':'Resume subscription routing?',`<p>${state.enabled?'Protected public routes will be blocked. Direct and private routes remain available.':'The saved routes will be used again.'}</p>`),
     pick:picker,private:privateDialog,coverage:coverageDialog,cover:v=>preview({kind:'coverage',value:v},coverage[v]),
     mode:v=>{if(v===state.mode) toast(modeText[v]); else preview({kind:'mode',value:v},'Switch to '+v,`<p>${modeText[v]}</p>`);},
-    page:navigate,all:()=>{all=true;filtering=false;phrase='';servers();},favorites:()=>{all=false;filtering=false;phrase='';servers();},
+    page:navigate,all:()=>{all=true;filtering=false;phrase='';order=0;servers();},favorites:()=>{all=false;filtering=false;phrase='';order=0;servers();},
+    latency:checkFavorites,
+    auto:()=>{
+      autoCheck=!autoCheck;
+      if(autoCheck) checkFavorites();
+      else document.querySelector('[data-act=auto]').setAttribute('aria-checked','false');
+    },
     browse:()=>{finish();navigate('Servers');},regions:regionsDialog,region:v=>preview({kind:'region',value:v},(state.regions[v]?'Remove ':'Include ')+regions[v]+(state.regions[v]?' from Favorites':' in Favorites')),
     pool:v=>preview({kind:'select',value:'region:'+v},v+' Favorites · Auto'),
     search:()=>{filtering=!filtering;phrase='';servers();$('find')?.focus();},sort:()=>{order=order===0?1:order===1?-1:0;servers();document.querySelector('[data-act=sort]').focus();},
@@ -256,7 +288,7 @@
       const i=state.rules.findIndex(r=>r.kind===kind && r.match===match && !r.app);if(i>=0) routeEditor(i);else routeEditor(null,{kind,match,via:'region:US'}); },
     lab,scenario:value=>{send('scenario',{value});render(true);finish();toast('Simulation updated. Check Activity for new predictions.');},
     undo:()=>preview({kind:'undo'},'Restore previous settings?'),reset:()=>modal('Reset demo?',`<p>This restores the original fictional servers and rules for this session.</p>${buttons('restart','Reset demo')}`),
-    restart:()=>{send('reset');startTime=Date.now();all=filtering=false;phrase='';order=0;navigate(phoneLayout?'Routes':'Servers');finish();},
+    restart:()=>{send('reset');startTime=Date.now();all=filtering=autoCheck=false;phrase='';order=0;navigate(phoneLayout?'Routes':'Servers');finish();},
     apply:v=>{const enabled=state.enabled;send('apply',{id:Number(v)});if(!enabled&&state.enabled) startTime=Date.now();render(true);finish();toast('Applied to the demo.');},close
   };
   document.addEventListener('click',e=>{
@@ -274,7 +306,13 @@
     render();
     $('loading').hidden=true;
     for(const el of ['status','modes','page','strip','nav']) $(el).hidden=false;
-    setInterval(updateTime,1000);
+    setInterval(()=>{
+      updateTime();
+      // Never invalidate a change preview or interrupt text entry.
+      if(autoCheck && Date.now()>=nextCheck && !document.hidden && !dialog.open && document.activeElement!==$('find')) {
+        attempt(checkFavorites);
+      }
+    },1000);
   };
   async function boot() {
     const go=new Go();

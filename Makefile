@@ -4,11 +4,11 @@ OUT ?= $(CURDIR)/../pingrunner-builds
 CACHE ?= $(HOME)/.cache/pingrunner-build
 GOFLAGS := -trimpath -buildvcs=false -mod=readonly
 export GOFLAGS
-.PHONY: check demo linux android mac-inputs inspect source verify parity mobile lab
+.PHONY: check demo linux android mac-inputs inspect latency source verify parity mobile lab
 check:
 	go mod verify
-	go test -count=1 ./policy ./desktop ./cmd/demo
-	go vet ./policy ./desktop ./cmd/inspect ./cmd/demo ./checks
+	go test -count=1 ./policy ./desktop ./cmd/demo ./cmd/latency
+	go vet ./policy ./desktop ./cmd/inspect ./cmd/demo ./cmd/latency ./checks
 	python3 -B checks/public_test.py
 	python3 -B tools/check-public.py source
 
@@ -31,6 +31,10 @@ mac-inputs: demo
 inspect:
 	@mkdir -p "$(CACHE)"
 	go build -o "$(CACHE)/inspect" ./cmd/inspect
+
+latency:
+	@mkdir -p "$(CACHE)"
+	go build -o "$(CACHE)/latency" ./cmd/latency
 
 MIHOMO ?= /usr/bin/verge-mihomo
 SING_BOX ?= $(CACHE)/sing-box-$(SING_BOX_VERSION)-linux-amd64/sing-box

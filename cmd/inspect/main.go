@@ -4,7 +4,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"pingrunner/desktop"
 	"pingrunner/policy"
@@ -14,15 +13,11 @@ func main() {
 	var source desktop.Source
 	var err error
 	if len(os.Args) == 2 && os.Args[1] == "--verge" {
-		data := os.Getenv("XDG_DATA_HOME")
-		if data == "" {
-			home, e := os.UserHomeDir()
-			if e != nil {
-				os.Exit(1)
-			}
-			data = filepath.Join(home, ".local", "share")
+		dir, e := desktop.VergeDir()
+		if e != nil {
+			os.Exit(1)
 		}
-		source, err = desktop.Discover(filepath.Join(data, "io.github.clash-verge-rev.clash-verge-rev"))
+		source, err = desktop.Discover(dir)
 	} else if len(os.Args) == 1 {
 		source.Inventory, err = policy.Inspect(os.Stdin)
 	} else {

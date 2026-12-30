@@ -24,6 +24,8 @@ policy/plan_test.go
 policy/preview.go
 policy/preview_test.go
 cmd/inspect/main.go
+cmd/latency/main.go
+cmd/latency/main_test.go
 cmd/demo/main.go
 cmd/demo/main_test.go
 cmd/demo/web_js.go
@@ -45,6 +47,8 @@ ui/app.js
 ui/banner.png
 ui/icons.png
 ui/icon.png
+ui/screenshots/desktop-v1.png
+ui/screenshots/android-v1.png
 android/demo/AndroidManifest.xml
 android/demo/MainActivity.java
 android/demo/res/drawable/ic_pingrunner.xml

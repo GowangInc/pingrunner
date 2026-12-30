@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"pingrunner/policy"
 )
 
 var mihomo = flag.String("mihomo", "", "locked Mihomo executable")
@@ -72,8 +74,16 @@ func launch(t *testing.T) Start {
 				return nil, fmt.Errorf("%s exited before readiness", engine)
 			case <-timer.C:
 				p.Close()
-				return nil, fmt.Errorf("%s never opened its fixture port", engine)
+				return nil, fmt.Errorf("%s fixture never became ready", engine)
 			case <-tick.C:
+				// Mihomo accepts sockets before it starts routing. Require the
+				// loopback observer's reply before counting any test traffic.
+				if port == clientPort {
+					if via, err := exchange(local, false); err == nil && via == policy.Direct {
+						return p, nil
+					}
+					continue
+				}
 				c, err := net.DialTimeout("tcp4", addr(local, port), time.Millisecond*100)
 				if err == nil {
 					c.Close()

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 
 	"pingrunner/policy"
 )
@@ -15,6 +16,22 @@ var profileFile = regexp.MustCompile(`^[A-Za-z0-9_-]+\.ya?ml$`)
 type Source struct {
 	Inventory   policy.Inventory
 	Refreshable bool
+}
+
+// VergeDir returns the platform's data directory without reading any profiles.
+func VergeDir() (string, error) {
+	data := os.Getenv("XDG_DATA_HOME")
+	if data == "" || runtime.GOOS == "darwin" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", policy.ErrProfile
+		}
+		data = filepath.Join(home, ".local", "share")
+		if runtime.GOOS == "darwin" {
+			data = filepath.Join(home, "Library", "Application Support")
+		}
+	}
+	return filepath.Join(data, "io.github.clash-verge-rev.clash-verge-rev"), nil
 }
 
 // Discover only considers the selected local profile, never backups or other applications.

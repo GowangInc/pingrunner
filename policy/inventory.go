@@ -90,6 +90,21 @@ func RegionHint(name string) string {
 	return result
 }
 
+// Fastest reports the same regional winner for the list and automatic routes.
+// Equal measurements retain provider order. A pin is never part of this choice.
+func (p Plan) Fastest(region string) string {
+	var best Server
+	for _, s := range p.Servers {
+		if region == "" || s.Region != region || !p.Favorite(s) || !s.Verified || !s.Eligible || !s.Online || s.Delay <= 0 {
+			continue
+		}
+		if best.ID == "" || s.Delay < best.Delay {
+			best = s
+		}
+	}
+	return best.ID
+}
+
 func (p Plan) Resolve(via, reason string) Decision {
 	if via == Default {
 		via = p.Selection
@@ -118,19 +133,11 @@ func (p Plan) Resolve(via, reason string) Decision {
 	kind, key, _ := strings.Cut(via, ":")
 	switch kind {
 	case "region":
-		var best Server
-		for _, s := range p.Servers {
-			if key == "" || s.Region != key || !p.Favorite(s) || !s.Verified || !s.Eligible || !s.Online || s.Delay <= 0 {
-				continue
-			}
-			if best.ID == "" || s.Delay < best.Delay {
-				best = s
-			}
-		}
-		if best.ID == "" {
+		id := p.Fastest(key)
+		if id == "" {
 			return block("No verified, reachable favorites in this region.")
 		}
-		return Decision{Via: via, Server: best.ID, Reason: reason}
+		return Decision{Via: via, Server: id, Reason: reason}
 	case "fav", "server":
 		s, found := p.Server(key)
 		if !found || !s.Online || !s.Verified || kind == "fav" && !p.Favorite(s) {
