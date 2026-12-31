@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const Version = "3.0.4"
+const Version = "3.0.5"
 const repository = "GowangInc/pingrunner"
 const api = "https://api.github.com/repos/" + repository + "/releases/latest"
 const maxAsset = 256 << 20
@@ -304,7 +304,27 @@ func Check(platform, current string) (Info, error) {
 	return info, err
 }
 
-func download(ctx context.Context, metadata, assets *http.Client, platform, current, tag, digest, dir string) (Downloaded, error) {
+// Progress is a nonterminal bridge message. Only the final result may carry a path.
+type transfer struct {
+	received, total int64
+	last            time.Time
+	notify          func(string)
+}
+
+func (t *transfer) report(verified bool) {
+	t.notify(fmt.Sprintf(`{"version":1,"progress":{"received":%d,"total":%d,"verified":%t}}`, t.received, t.total, verified))
+}
+
+func (t *transfer) Write(p []byte) (int, error) {
+	t.received += int64(len(p))
+	if t.received <= t.total && (t.received == t.total || time.Since(t.last) >= 250*time.Millisecond) {
+		t.last = time.Now()
+		t.report(false)
+	}
+	return len(p), nil
+}
+
+func download(ctx context.Context, metadata, assets *http.Client, platform, current, tag, digest, dir string, notify func(string)) (Downloaded, error) {
 	info, a, err := lookup(ctx, metadata, assets, platform, current)
 	fail := Downloaded{}
 	if err != nil {
@@ -332,8 +352,13 @@ func download(ctx context.Context, metadata, assets *http.Client, platform, curr
 	defer os.Remove(path)
 	defer f.Close()
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(r.Body, a.Size+1))
-	if err != nil || n != a.Size || "sha256:"+hex.EncodeToString(h.Sum(nil)) != a.Digest {
+	progress := &transfer{total: a.Size, notify: notify}
+	progress.report(false)
+	n, err := io.Copy(io.MultiWriter(f, h, progress), io.LimitReader(r.Body, a.Size+1))
+	if err != nil || n < a.Size {
+		return fail, errors.New("The download stopped early. Check your connection and free space, then retry.")
+	}
+	if n != a.Size || "sha256:"+hex.EncodeToString(h.Sum(nil)) != a.Digest {
 		return fail, errors.New("Update integrity check failed. No changes were made.")
 	}
 	if f.Sync() != nil || f.Close() != nil {
@@ -343,13 +368,14 @@ func download(ctx context.Context, metadata, assets *http.Client, platform, curr
 	if err = os.Rename(path, final); err != nil {
 		return fail, errors.New("Could not save the verified update.")
 	}
+	progress.report(true)
 	return Downloaded{Info: info, Path: final}, nil
 }
 
-func Download(platform, current, tag, digest, dir string) (Downloaded, error) {
+func Download(platform, current, tag, digest, dir string, notify func(string)) (Downloaded, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	return download(ctx, client(false), client(true), platform, current, tag, digest, dir)
+	return download(ctx, client(false), client(true), platform, current, tag, digest, dir, notify)
 }
 
 func VerifyFile(path, digest string) error {

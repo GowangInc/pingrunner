@@ -99,10 +99,14 @@
   }
   function receive(text) {
     if(!waiting) return;
-    const {resolve,reject}=waiting;
-    waiting=null;
+    const {resolve,reject,op}=waiting;
     let r;
-    try { r=JSON.parse(text); } catch { reject(Error('Could not read the engine response.')); return; }
+    try { r=JSON.parse(text); } catch { waiting=null; reject(Error('Could not read the engine response.')); return; }
+    if(r?.version===1 && r.progress) {
+      if(op==='updateDownload') updateProgress(r.progress);
+      return;
+    }
+    waiting=null;
     if(r?.version!==1 || (!r.state && !r.error && !r.update && !r.opened)) {reject(Error('Incompatible engine response.'));return;}
     if(r.state) { state=r.state; revision=r.revision; }
     if(r.error) reject(Error(r.error)); else resolve(r);
@@ -388,6 +392,29 @@
     if(f.app) dialog.querySelector('[data-act=byapp]').onclick=()=>routeEditor(null,{kind:'app',match:f.app,via:'default'});
   }
   const browserDownload=()=>state.mobile?btn('updateBrowser','Download APK in browser'):'';
+  const mib=bytes=>(bytes/1048576).toFixed(1);
+  function updateProgress({received,total,verified}) {
+    const bar=$('download'), now=performance.now();
+    if(!received) waiting.started=now;
+    clearTimeout(waiting.stall);
+    bar.max=total;
+    bar.value=received;
+    $('percent').textContent=Math.floor(received*100/total)+'%';
+    $('amount').textContent=`${mib(received)} / ${mib(total)} MiB`;
+    if(received===total) {
+      $('stage').textContent=verified?'Download verified':'Checking SHA-256…';
+      $('rate').textContent=verified?(state.mobile?'Checking the APK signature…':'Preparing the replacement…'):'';
+      return;
+    }
+    $('stage').textContent='Downloading';
+    const elapsed=(now-waiting.started)/1000;
+    if(elapsed>=1 && received) {
+      const speed=received/elapsed, seconds=Math.ceil((total-received)/speed);
+      const rate=speed<104858?`${Math.ceil(speed/1024)} KiB/s`:`${mib(speed)} MiB/s`;
+      $('rate').textContent=`${rate} · about ${seconds<60?seconds+' s':Math.ceil(seconds/60)+' min'} left`;
+    } else $('rate').textContent='Measuring speed…';
+    waiting.stall=setTimeout(()=>{$('rate').textContent='Waiting for data from GitHub…';},8000);
+  }
   async function act(a,v) {
     if(waiting) return;
     switch(a) {
@@ -396,7 +423,7 @@
         <p>Tap the default server to follow the fastest favorite in a region, or select a row to keep one server. Auto 5m repeats tests while this window is visible${state.mobile?' on an unmetered network':''} and backs off after failures.</p>
         ${btn('coverage',state.mobile?'VPN and Tailscale':'Set up an app','','raised primary')}${btn('updateCheck','Check for updates','','raised')}${btn('close','Close')}`);
       case 'updateCheck': {
-        modal('App updates','<p>Checking the latest stable GitHub release…</p>');
+        modal('App updates','<p role="status">Checking the latest stable GitHub release…</p><progress aria-label="Checking for updates"></progress>');
         let update;
         try { ({update}=await send('updateCheck')); }
         catch(e) {
@@ -404,17 +431,28 @@
           report(e);return;
         }
         if(!update.available) return modal('App updates',`<p>Pingrunner ${esc(update.current||state.version)} has no newer stable release available.</p>${btn('close','Close')}`);
-        return modal('App update available',`<p>Installed: <b>${esc(update.current)}</b><br>Available: <b>${esc(update.tag)}</b> · ${(update.size/1048576).toFixed(1)} MiB</p><p>${state.mobile?'Tap Update in Android’s installer, then Open. Your settings are saved and the VPN stays off.':'The download is verified against GitHub’s SHA-256 digest. Profiles and settings are stored separately.'}</p>${state.running?'<p class="info">Stop Pingrunner before updating, and make sure you have local access.</p>'+browserDownload():btn('updateDownload','Download and install','','raised primary')}${btn('close','Close')}`);
+        return modal('App update available',`<p>Installed: <b>${esc(update.current)}</b><br>Available: <b>${esc(update.tag)}</b> · ${mib(update.size)} MiB</p><p>${state.mobile?'Tap Update in Android’s installer, then Open. Your settings are saved and the VPN stays off.':'The download is verified against GitHub’s SHA-256 digest. Profiles and settings are stored separately.'}</p>${state.running?'<p class="info">Stop Pingrunner before updating, and make sure you have local access.</p>'+browserDownload():btn('updateDownload','Download and install',update.tag,'raised primary')}${btn('close','Close')}`);
       }
       case 'updateDownload': {
-        modal('App update','<p>Downloading and verifying the release. Keep Pingrunner open.</p>');
+        modal('Pingrunner '+v,`<div class="transfer">
+          <div><b role="status" id="stage">Preparing download…</b><b class="cyan" id="percent"></b></div>
+          <progress id="download" aria-label="Update download"></progress>
+          <div id="amount">Connecting to GitHub…</div><small class="dim" id="rate"></small></div>
+          <p class="info">Keep Pingrunner open. ${state.mobile?'If asked, allow installs from Pingrunner and return. After verification, tap Update, then Open.':'After verification, Pingrunner will close and reopen.'}</p>`);
+        const close=dialog.querySelector('.dialog-top button');
+        close.disabled=true;
+        const download=send('updateDownload'), request=waiting;
         try {
-          const {update}=await send('updateDownload');
-          if(update.installedPrompt) return modal('App update',`<p>Still on ${esc(state.version)}. You can try again or close this window.</p>${btn('updateDownload','Retry download and install','','raised primary')}${browserDownload()}${btn('close','Close')}`);
+          const {update}=await download;
+          if(update.installedPrompt) return modal('App update',`<p>Still on ${esc(state.version)}. You can try again or close this window.</p>${btn('updateDownload','Retry download and install',v,'raised primary')}${browserDownload()}${btn('close','Close')}`);
           return modal('App update',`<p>The verified replacement is ready. Pingrunner will close and reopen.</p>${btn('close','Close')}`);
         } catch(e) {
-          modal('App update',`<p>Update not installed.</p>${btn('updateDownload','Retry download and install','','raised primary')}${browserDownload()}${btn('updateCheck','Check again')}${btn('close','Close')}`);
-          report(e);return;
+          const amount=$('download').hasAttribute('value')?` · ${$('amount').textContent}`:'';
+          modal('Update not installed',`<p>Pingrunner ${esc(v)}${amount}</p><p class="risk">${esc(e.message)}</p>${btn('updateDownload','Retry download and install',v,'raised primary')}${browserDownload()}${btn('updateCheck','Check again')}${btn('close','Close')}`);
+          return;
+        } finally {
+          clearTimeout(request?.stall);
+          close.disabled=false;
         }
       }
       case 'updateBrowser':case 'notifications':await send(a);break;

@@ -2,15 +2,15 @@
 
 Pingrunner runs a local HTTP/SOCKS5 proxy on Linux and macOS, and a VPN with optional Tailscale access on Android. Import a Clash subscription, test your Favorites and choose which server handles an app or a website. Clash does not need to be running.
 
-**[Download 3.0.4 for Linux, macOS or Android](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.4)** · [Build from source](#build-locally) · [GPL-3.0-only](LICENSE)
+**[Download 3.0.5 for Linux, macOS or Android](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.5)** · [Build from source](#build-locally) · [GPL-3.0-only](LICENSE)
 
 | Platform | Download and run |
 | --- | --- |
-| Linux x86-64 | [Linux ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/Pingrunner-Linux-v3.zip) · Extract and run `./pingrunner`. Requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. |
-| macOS 13+, Apple silicon and Intel | [Universal Mac ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/Pingrunner-macOS-v3.zip) · Extract and open Pingrunner.app. Ad-hoc signed, not Apple notarized. |
-| Android 10+, arm64 and x86-64 | [Android APK](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/Pingrunner-Android-v3.apk) · Use a test device with local access. The release signature differs from local development builds. |
+| Linux x86-64 | [Linux ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.5/Pingrunner-Linux-v3.zip) · Extract and run `./pingrunner`. Requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. |
+| macOS 13+, Apple silicon and Intel | [Universal Mac ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.5/Pingrunner-macOS-v3.zip) · Extract and open Pingrunner.app. Ad-hoc signed, not Apple notarized. |
+| Android 10+, arm64 and x86-64 | [Android APK](https://github.com/GowangInc/pingrunner/releases/download/v3.0.5/Pingrunner-Android-v3.apk) · Use a test device with local access. The release signature differs from local development builds. |
 
-Compare the download with [SHA256SUMS](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/SHA256SUMS) before opening. On Linux use `sha256sum filename`; on macOS use `shasum -a 256 filename`. Never uninstall a working VPN to resolve a signature mismatch.
+Compare the download with [SHA256SUMS](https://github.com/GowangInc/pingrunner/releases/download/v3.0.5/SHA256SUMS) before opening. On Linux use `sha256sum filename`; on macOS use `shasum -a 256 filename`. Never uninstall a working VPN to resolve a signature mismatch.
 
 Home and Settings on Android, using a test profile. Tap the scrolling banner to pause or resume it.
 
@@ -50,9 +50,11 @@ Open **Settings → Check for app updates** (also in Help). This queries only th
 
 Stop routing before choosing **Download and install**. First make sure you can access the device locally. If Android opens **Allow from this source**, enable it for Pingrunner and return. Tap **Update** in Android’s installer, then **Open** to return to Pingrunner with your saved settings and the VPN off. If the download fails, **Download APK in browser** opens the official GitHub download. The in-app installer checks the package ID, signing certificate, higher Android version code and advertised version. Never uninstall a working app to get around a signature mismatch.
 
+Starting with 3.0.5, the progress bar shows how much of the package has arrived, the average speed and the estimated time left. If data stops arriving for eight seconds, the estimate changes to a waiting message. A full bar means the download finished. Pingrunner still has to verify it before installation.
+
 Linux and macOS use the matching ZIP, verify the SHA-256 digest, and stage a replacement before closing the app. The original app directory is retained as a sibling backup. Linux requires a standalone extracted Pingrunner directory; macOS requires a writable app bundle and validates the replacement bundle signature and identity. If the directory contains unrelated files, the install refuses and leaves the existing app unchanged. Install from the verified archive manually if necessary. No administrator access is requested. The encrypted app data is stored outside the replaced directory. The updater restarts the app, not the VPN/proxy.
 
-The browser-only offline demo is not an installed app and has no automatic updater. Release maintainers must preserve the platform asset names in the download table, use monotonically increasing release tags and Android version codes, and keep the same Android release signer. Current application version: 3.0.4; Android version code: 7.
+The browser-only offline demo is not an installed app and has no automatic updater. Release maintainers must preserve the platform asset names in the download table, use monotonically increasing release tags and Android version codes, and keep the same Android release signer. Current application version: 3.0.5; Android version code: 8.
 
 ### Using Tailscale
 

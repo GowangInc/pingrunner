@@ -174,6 +174,10 @@ public final class MainActivity extends Activity {
         busy = false;
         picking = null;
         starting = false;
+        postMessage(result);
+    }
+
+    void postMessage(String result) {
         if (port != null) port.postMessage(new WebMessage(result));
     }
 

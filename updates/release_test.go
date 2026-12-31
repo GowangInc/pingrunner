@@ -40,19 +40,42 @@ func TestCheckAndDownload(t *testing.T) {
 				t.Fatalf("check: %+v %v", info, err)
 			}
 			dir := t.TempDir()
-			out, err := download(context.Background(), c, mock("verified package"), platform, "3.0.2", info.Tag, info.Digest, dir)
+			var received int64
+			var verified bool
+			notify := func(line string) {
+				var event struct {
+					Version  int
+					Progress struct {
+						Received, Total int64
+						Verified        bool
+					}
+				}
+				if json.Unmarshal([]byte(line), &event) != nil || event.Version != 1 {
+					t.Fatal("invalid progress message")
+				}
+				p := event.Progress
+				if p.Total != info.Size || p.Received < received || p.Received > info.Size || verified || p.Verified && received != info.Size {
+					t.Fatal("incorrect transfer progress", line)
+				}
+				received, verified = p.Received, p.Verified
+			}
+			out, err := download(context.Background(), c, mock("verified package"), platform, "3.0.2", info.Tag, info.Digest, dir, notify)
+			if !verified || received != info.Size {
+				t.Fatal("missing verification after transfer")
+			}
 			if err != nil || VerifyFile(out.Path, info.Digest) != nil {
 				t.Fatalf("download: %v", err)
 			}
 			old, _ := os.ReadFile(out.Path)
-			if _, err = download(context.Background(), c, mock("different content"), platform, "3.0.2", info.Tag, info.Digest, dir); err == nil {
-				t.Fatal("accepted bad hash")
+			received, verified = 0, false
+			if _, err = download(context.Background(), c, mock("tampered package"), platform, "3.0.2", info.Tag, info.Digest, dir, notify); err == nil || verified || received != info.Size {
+				t.Fatal("a full download with a bad hash must not signal verification")
 			}
 			now, _ := os.ReadFile(out.Path)
 			if string(now) != string(old) {
 				t.Fatal("existing package overwritten")
 			}
-			if _, err = download(context.Background(), c, mock("verified package"), platform, "3.0.2", "v3.0.7", info.Digest, dir); err == nil {
+			if _, err = download(context.Background(), c, mock("verified package"), platform, "3.0.2", "v3.0.7", info.Digest, dir, notify); err == nil {
 				t.Fatal("accepted changed release")
 			}
 			if files, _ := os.ReadDir(dir); len(files) != 1 || filepath.Base(out.Path) != info.Name {
@@ -136,7 +159,7 @@ func TestRateLimitedFallback(t *testing.T) {
 	if err != nil || !info.Available || info.Digest != digest {
 		t.Fatalf("fallback: %+v %v", info, err)
 	}
-	got, err := download(context.Background(), meta, files, "linux", "3.0.2", tag, digest, t.TempDir())
+	got, err := download(context.Background(), meta, files, "linux", "3.0.2", tag, digest, t.TempDir(), func(string) {})
 	if err != nil || VerifyFile(got.Path, digest) != nil {
 		t.Fatal("fallback download failed", err)
 	}

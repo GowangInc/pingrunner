@@ -58,7 +58,11 @@ final class Update {
                 File dir = new File(activity.getCacheDir(), "updates");
                 if (!dir.isDirectory() && !dir.mkdir()) throw new IllegalStateException();
                 PackageInfo before = installed();
-                JSONObject downloaded = new JSONObject(Mobile.downloadUpdate(before.versionName, selected.getString("tag"), selected.getString("digest"), dir.getAbsolutePath()));
+                JSONObject downloaded = new JSONObject(Mobile.downloadUpdate(before.versionName, selected.getString("tag"),
+                    selected.getString("digest"), dir.getAbsolutePath(), message -> Host.main.post(() -> activity.postMessage(message))));
+                if (downloaded.has("error")) {
+                    Host.reply(reply, Host.error(downloaded.getString("error"))); return;
+                }
                 saved = new File(downloaded.getString("path"));
                 PackageInfo next = activity.getPackageManager().getPackageArchiveInfo(saved.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
                 if (next == null || !before.packageName.equals(next.packageName) ||

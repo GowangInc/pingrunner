@@ -135,6 +135,13 @@ body.phone .tests{height:47px;padding:2px 6px;gap:7px}body.phone .tests button{f
 .live dialog{scroll-padding-block:56px 14px}
 .live #body{background:#0b1521;box-shadow:none}
 .live .summary{background:#060e18;border-color:#254659}
+.live .transfer{padding:14px;background:#060e18;border:1px solid #254659;font:14px/1.5 var(--mono);font-variant-numeric:tabular-nums}
+.live .transfer>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:16px}
+.live .transfer small{display:block;min-height:1.5em;font-size:13px}
+.live progress{display:block;width:100%;height:12px;margin:12px 0;accent-color:var(--aqua)}
+.live progress[value]{appearance:none;-webkit-appearance:none;border:1px solid #35627a;background:#102638}
+.live progress[value]::-webkit-progress-bar{background:#102638}
+.live progress[value]::-webkit-progress-value{background:linear-gradient(90deg,#088ab9,var(--aqua))}
 .live summary:focus-visible{outline:2px solid var(--aqua)}
 .live .dialog-top button{width:44px;height:44px}
 .live #nav button[aria-current=page]{background:#0d2030;color:var(--aqua);box-shadow:inset 0 2px var(--aqua)}

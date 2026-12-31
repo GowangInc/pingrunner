@@ -157,9 +157,23 @@ class Core:
             Path(temp).unlink(missing_ok=True)
 
     def update_command(self, *args, timeout=330):
-        proc = subprocess.run([str(ASSETS / 'pingrunner-core'), *args], capture_output=True, timeout=timeout)
-        result = json.loads(proc.stdout)
-        if proc.returncode or not isinstance(result, dict) or 'error' in result:
+        with subprocess.Popen([str(ASSETS / 'pingrunner-core'), *args], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL) as proc:
+            timer = threading.Timer(timeout, proc.kill)
+            timer.start()
+            try:
+                while True:
+                    line = proc.stdout.readline(65537)
+                    result = json.loads(line)
+                    if not isinstance(result, dict) or len(line) > 65536:
+                        raise RequestError('Invalid update response.')
+                    if 'progress' not in result:
+                        break
+                    GLib.idle_add(deliver, line.decode('utf-8'))
+                proc.wait()
+            finally:
+                timer.cancel()
+        if proc.returncode or 'error' in result:
             raise RequestError(result.get('error', 'Update failed. Try again.'))
         return result
 

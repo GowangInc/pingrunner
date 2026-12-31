@@ -209,19 +209,32 @@ private final class Session {
         return (proc, pipe.fileHandleForReading)
     }
 
-    private func updateCommand(_ args: [String]) throws -> Object {
+    private func updateCommand(_ args: [String], progress: (String) -> Void) throws -> Object {
         let (proc, pipe) = try updateProcess(args)
-        let data = pipe.readDataToEndOfFile()
-        proc.waitUntilExit()
-        guard data.count <= 65536,
-              let result = try JSONSerialization.jsonObject(with: data) as? Object else { throw Failure.transport }
-        return result
+        var data = Data()
+        while let part = try pipe.read(upToCount: 65536), !part.isEmpty {
+            data.append(part)
+            while let end = data.firstIndex(of: 10) {
+                let line = data[..<end]
+                guard line.count <= 65536, let result = try JSONSerialization.jsonObject(with: line) as? Object else {
+                    throw Failure.transport
+                }
+                if result["progress"] == nil {
+                    proc.waitUntilExit()
+                    return result
+                }
+                progress(String(decoding: line, as: UTF8.self))
+                data.removeSubrange(...end)
+            }
+            guard data.count <= 65536 else { throw Failure.transport }
+        }
+        throw Failure.transport
     }
 
-    private func update(_ op: String, confirm: (String) -> Bool, quit: () -> Void) -> String {
+    private func update(_ op: String, confirm: (String) -> Bool, progress: (String) -> Void, quit: () -> Void) -> String {
         do {
             if op == "updateCheck" {
-                let offer = try updateCommand(["--update-check"])
+                let offer = try updateCommand(["--update-check"], progress: progress)
                 if let error = offer["error"] as? String { return failure(error) }
                 updateOffer = (offer["available"] as? Bool == true) ? offer : nil
                 return try json(["version": 1, "update": offer])
@@ -238,7 +251,7 @@ private final class Session {
             let cache = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             let dir = cache.appendingPathComponent("org.pingrunner.update/" + UUID().uuidString, isDirectory: true)
             try manager.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let downloaded = try updateCommand(["--update-download", tag, digest, dir.path])
+            let downloaded = try updateCommand(["--update-download", tag, digest, dir.path], progress: progress)
             if let error = downloaded["error"] as? String { return failure(error) }
             guard let archive = downloaded["path"] as? String else { throw Failure.transport }
             let (helper, pipe) = try updateProcess(["--update-install", archive, digest, Bundle.main.bundleURL.path, String(ProcessInfo.processInfo.processIdentifier)])
@@ -260,12 +273,12 @@ private final class Session {
     }
 
     func respond(_ raw: String, prompt: (String) -> Selection, warn: (String) -> Void,
-                 confirmUpdate: (String) -> Bool, quitForUpdate: () -> Void) -> String {
+                 confirmUpdate: (String) -> Bool, progress: (String) -> Void, quitForUpdate: () -> Void) -> String {
         guard raw.utf8.count <= 16384, let body = try? decode(Data(raw.utf8)),
               let op = body["op"] as? String, operations.contains(op) else {
             return failure("Invalid Pingrunner request.")
         }
-        if op == "updateCheck" || op == "updateDownload" { return update(op, confirm: confirmUpdate, quit: quitForUpdate) }
+        if op == "updateCheck" || op == "updateDownload" { return update(op, confirm: confirmUpdate, progress: progress, quit: quitForUpdate) }
         guard let core = child else { return failure("The Pingrunner core is unavailable. Quit and reopen Pingrunner.") }
         var message = body.filter { ["version", "op", "revision", "edit", "flow", "id"].contains($0.key) }
         if ["file", "link", "verge"].contains(op) {
@@ -471,14 +484,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                     alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
                     return alert.runModal() == .alertFirstButtonReturn
                 }
-            }, quitForUpdate: {
+            }, progress: self.deliver, quitForUpdate: {
                 DispatchQueue.main.async { NSApp.terminate(nil) }
             })
-            let literal = try! json(response).replacingOccurrences(of: "\u{2028}", with: "\\u2028").replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-            DispatchQueue.main.async {
-                guard !self.quitting, self.web.url == self.file else { return }
-                self.web.evaluateJavaScript("window.pingrunnerReply(\(literal));", completionHandler: nil)
-            }
+            self.deliver(response)
+        }
+    }
+
+    private func deliver(_ response: String) {
+        let literal = try! json(response).replacingOccurrences(of: "\u{2028}", with: "\\u2028").replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+        DispatchQueue.main.async {
+            guard !self.quitting, self.web.url == self.file else { return }
+            self.web.evaluateJavaScript("window.pingrunnerReply(\(literal));", completionHandler: nil)
         }
     }
 }

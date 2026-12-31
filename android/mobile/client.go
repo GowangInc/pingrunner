@@ -56,10 +56,15 @@ func CheckUpdate(current string) (string, error) {
 	return string(b), err
 }
 
-func DownloadUpdate(current, tag, digest, dir string) (string, error) {
-	result, err := updates.Download("android", current, tag, digest, dir)
+type UpdateListener interface {
+	Progress(message string)
+}
+
+func DownloadUpdate(current, tag, digest, dir string, listener UpdateListener) (string, error) {
+	result, err := updates.Download("android", current, tag, digest, dir, listener.Progress)
 	if err != nil {
-		return "", err
+		b, err := json.Marshal(map[string]string{"error": err.Error()})
+		return string(b), err
 	}
 	b, err := json.Marshal(result)
 	return string(b), err

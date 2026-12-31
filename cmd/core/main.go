@@ -24,7 +24,9 @@ func main() {
 		case len(args) == 1 && args[0] == "--update-check":
 			result, err = updates.Check(runtime.GOOS, updates.Version)
 		case len(args) == 4 && args[0] == "--update-download":
-			result, err = updates.Download(runtime.GOOS, updates.Version, args[1], args[2], args[3])
+			result, err = updates.Download(runtime.GOOS, updates.Version, args[1], args[2], args[3], func(message string) {
+				fmt.Println(message)
+			})
 		case len(args) == 5 && args[0] == "--update-install":
 			var parent int
 			parent, err = strconv.Atoi(args[4])
