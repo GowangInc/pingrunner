@@ -2,20 +2,20 @@
 
 Pingrunner runs a local HTTP/SOCKS5 proxy on Linux and macOS, and a VPN with optional Tailscale access on Android. Import a Clash subscription, test your Favorites and choose which server handles an app or a website. Clash does not need to be running.
 
-**[Download 3.0.3 for Linux, macOS or Android](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.3)** · [Build from source](#build-locally) · [GPL-3.0-only](LICENSE)
+**[Download 3.0.4 for Linux, macOS or Android](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.4)** · [Build from source](#build-locally) · [GPL-3.0-only](LICENSE)
 
 | Platform | Download and run |
 | --- | --- |
-| Linux x86-64 | [Linux ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.3/Pingrunner-Linux-v3.zip) · Extract and run `./pingrunner`. Requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. |
-| macOS 13+, Apple silicon and Intel | [Universal Mac ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.3/Pingrunner-macOS-v3.zip) · Extract and open Pingrunner.app. Ad-hoc signed, not Apple notarized. |
-| Android 10+, arm64 and x86-64 | [Android APK](https://github.com/GowangInc/pingrunner/releases/download/v3.0.3/Pingrunner-Android-v3.apk) · Use a test device with local access. The release signature differs from local development builds. |
+| Linux x86-64 | [Linux ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/Pingrunner-Linux-v3.zip) · Extract and run `./pingrunner`. Requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. |
+| macOS 13+, Apple silicon and Intel | [Universal Mac ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/Pingrunner-macOS-v3.zip) · Extract and open Pingrunner.app. Ad-hoc signed, not Apple notarized. |
+| Android 10+, arm64 and x86-64 | [Android APK](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/Pingrunner-Android-v3.apk) · Use a test device with local access. The release signature differs from local development builds. |
 
-Compare the download with [SHA256SUMS](https://github.com/GowangInc/pingrunner/releases/download/v3.0.3/SHA256SUMS) before opening. On Linux use `sha256sum filename`; on macOS use `shasum -a 256 filename`. Never uninstall a working VPN to resolve a signature mismatch.
+Compare the download with [SHA256SUMS](https://github.com/GowangInc/pingrunner/releases/download/v3.0.4/SHA256SUMS) before opening. On Linux use `sha256sum filename`; on macOS use `shasum -a 256 filename`. Never uninstall a working VPN to resolve a signature mismatch.
 
-Home and Settings on Android, using a test profile. Use the pause button next to Help to stop the scrolling banner.
+Home and Settings on Android, using a test profile. Tap the scrolling banner to pause or resume it.
 
 <p align="center">
-  <img src="ui/screenshots/android-home.png" width="38%" alt="Home with Test and start, the saved server, routing mode and Tailscale status">
+  <img src="ui/screenshots/android-home.png" width="38%" alt="Home with the connection button, saved server, routing mode and Tailscale status">
   <img src="ui/screenshots/android-settings.png" width="38%" alt="Settings grouped by profile, network and maintenance">
 </p>
 
@@ -33,9 +33,9 @@ Both screenshots use a test profile. The Android emulator is connected to an iso
 ## Connect
 
 1. Choose **Import HTTPS link** or **Open Clash YAML**. On desktop, **Copy from Clash Verge** reads the selected profile and, when available, its HTTPS refresh link. It does not change Verge.
-2. On **Home**, choose **Test & start** to check the saved server or region. For a region, Pingrunner tests its Favorites and starts with the fastest one that responds, keeping the region selected. If the test fails, open **Servers → Test favorites**, select a working server and confirm **Use server**. For a server that already passed, choose **Start proxy** or **Start VPN**. To skip a single server’s test, open the default server menu.
+2. On **Home**, tap **Connect** on Android or **Start proxy** on desktop. Pingrunner uses your saved server or region immediately. **Test** beside the server and **Servers → Test favorites** are optional.
 3. On desktop, choose **Set up an app**. Set the HTTP or SOCKS5 proxy **in the app you want to route** to `127.0.0.1:9368`. Use remote DNS with SOCKS5. No system proxy, DNS setting or existing listener is replaced. Other local processes can use the listener while it is on.
-4. On Android, review the VPN prompt and approve it only on a device where you can safely use the VPN slot. Pingrunner captures IPv4 and IPv6 from other apps, subject to Android exclusions. Stop from the app or VPN notification.
+4. Android asks for VPN permission the first time or if permission was revoked. Approve only when you can safely use the VPN slot. Pingrunner captures IPv4 and IPv6 from other apps, subject to Android exclusions. Use **Settings → VPN notifications** to enable connection details and a Stop button in the notification shade.
 5. Open **Activity** to see which rule and server handled a connection. A successful dial does not prove the site replied. **Explain route** predicts a decision without making a request or looking up a name.
 
 Tap the status bar on any other tab to return to **Home**. Android Back closes a dialog first, then returns to Home. **Settings → Refresh subscription** updates a linked profile. **Replace profile** imports a different subscription or file and resets custom routes and Favorites. A failed download or invalid replacement leaves the last profile intact.
@@ -48,11 +48,11 @@ If you remove your default server from Favorites, Pingrunner keeps the selection
 
 Open **Settings → Check for app updates** (also in Help). This queries only the public GitHub release API for this repository. It never uploads your profile or subscription, and does not install prereleases or older versions over a stable build. A missing platform asset or SHA-256 digest blocks the download. If GitHub's anonymous API limit is exhausted, the updater checks the same repository's latest-release redirect and published SHA256SUMS instead. A changed release requires checking again.
 
-Stop Pingrunner before choosing **Download and install**. First make sure you can access the device locally. On Android, allow installs from Pingrunner in Android settings if prompted, then confirm the system installer. The APK must have the same package ID and signing certificate, a higher Android version code, and the advertised version. Local test builds and release-signed builds are not interchangeable. Never uninstall a working app to get around a signature mismatch.
+Stop routing before choosing **Download and install**. First make sure you can access the device locally. If Android opens **Allow from this source**, enable it for Pingrunner and return. Tap **Update** in Android’s installer, then **Open** to return to Pingrunner with your saved settings and the VPN off. If the download fails, **Download APK in browser** opens the official GitHub download. The in-app installer checks the package ID, signing certificate, higher Android version code and advertised version. Never uninstall a working app to get around a signature mismatch.
 
 Linux and macOS use the matching ZIP, verify the SHA-256 digest, and stage a replacement before closing the app. The original app directory is retained as a sibling backup. Linux requires a standalone extracted Pingrunner directory; macOS requires a writable app bundle and validates the replacement bundle signature and identity. If the directory contains unrelated files, the install refuses and leaves the existing app unchanged. Install from the verified archive manually if necessary. No administrator access is requested. The encrypted app data is stored outside the replaced directory. The updater restarts the app, not the VPN/proxy.
 
-The browser-only offline demo is not an installed app and has no automatic updater. Release maintainers must preserve the platform asset names in the download table, use monotonically increasing release tags and Android version codes, and keep the same Android release signer. Current application version: 3.0.3; Android version code: 6.
+The browser-only offline demo is not an installed app and has no automatic updater. Release maintainers must preserve the platform asset names in the download table, use monotonically increasing release tags and Android version codes, and keep the same Android release signer. Current application version: 3.0.4; Android version code: 7.
 
 ### Using Tailscale
 
@@ -69,7 +69,7 @@ On desktop, keep the existing Tailscale client and bypass the app proxy for peer
 
 - **Favorites** starts with US and Hong Kong. Add regions or star individual servers in **All Servers**. Individual choices override a region. Double-rate and ambiguous entries stay out of Favorites.
 - **Test favorites** works from either list. It sends an HTTPS request to `www.gstatic.com/generate_204` through each Favorite, two at a time, including entries hidden by a search. Only HTTP 204 counts. This measures response time in milliseconds, not download bandwidth, and uses subscription data. **Auto 5m** repeats while the app is visible with no dialog open, on unmetered networks only on Android. It backs off after failed rounds.
-- The fastest responding eligible Favorite in each region appears first. Open the default server menu to follow a region’s winner, or choose a row to keep one server. **Regions** edits which countries appear in Favorites. Regional choices require a fresh successful test after launch and never fall back to another country. If a test fails, retest or choose another server.
+- The fastest responding eligible Favorite in each region appears first. Open the default server menu to follow a region’s winner, or choose a row to keep one server. **Regions** edits which countries appear in Favorites. Before testing, a saved default region uses its first eligible Favorite in subscription order. Separate regional rules still require a passing test. Neither switches countries. A failed server stays blocked for the rest of the session unless it passes a retest. Restarting clears test results.
 - **Selective** sends unmatched public traffic direct. **Smart** follows the imported rule order after your own rules. **Global** uses the default server for covered public traffic, keeping explicit Direct and Block rules. It pauses other overrides. These modes do not expand which traffic the app receives.
 - **Routes** accepts an executable name on desktop, an Android package name, an exact domain, a suffix or an IP network. Use the app name shown in Activity. If the OS cannot identify an app, a potentially matching app rule blocks rather than guessing. IP rules require a known address. Preview changes before applying. Changes affect new connections. Undo restores settings, not earlier prices or health results.
 

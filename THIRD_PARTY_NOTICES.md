@@ -6,7 +6,7 @@ Pingrunner is distributed under [GPL-3.0-only](LICENSE), without warranty. Its n
 
 Smart routing includes the CN address list from [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/tree/27b4681be210b4c2fcda963c48c5e8e1dfdead32) under GPL-3.0. The loopback reference test also needs [Mihomo v1.19.35](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) under GPLv3; it is not included. The offline demos contain neither engine.
 
-The [release](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.3) supplies the corresponding source, module inventory with checksums, Go runtime source, address list and full dependency notices. Keep the applicable licenses and notices with redistributed copies.
+The [release](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.4) supplies the corresponding source, module inventory with checksums, Go runtime source, address list and full dependency notices. Keep the applicable licenses and notices with redistributed copies.
 
 ## Go
 

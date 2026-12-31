@@ -1,15 +1,14 @@
 package org.pingrunner.app;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
@@ -36,7 +35,8 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private static final Uri ORIGIN = Uri.parse("https://appassets.androidplatform.net");
     private static final String PAGE = ORIGIN + "/Pingrunner.html";
-    private static final int FILE = 1, VPN = 2, NOTIFICATIONS = 3;
+    private static final int FILE = 1, VPN = 2;
+    static final int INSTALL_PERMISSION = 3, INSTALL = 4;
     private WebView browser;
     private WebMessagePort port;
     private JSONObject picking;
@@ -143,8 +143,22 @@ public final class MainActivity extends Activity {
                     updater = new Update(this, this::reply); updater.check(); break;
                 case "updateDownload":
                     if (updater == null) reply(Host.error("Check for updates first.")); else updater.download(); break;
+                case "updateBrowser":
+                    // Resolve a general web browser, not a GitHub app link handler.
+                    Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")).addCategory(Intent.CATEGORY_BROWSABLE);
+                    android.content.ComponentName browserApp = web.resolveActivity(getPackageManager());
+                    if (browserApp == null) { reply(Host.error("No web browser is available.")); break; }
+                    web.setData(Uri.parse("https://github.com/GowangInc/pingrunner/releases/latest/download/Pingrunner-Android-v3.apk"));
+                    if (!browserApp.getPackageName().equals("android")) web.setComponent(browserApp);
+                    startActivity(web);
+                    reply("{\"version\":1,\"opened\":true}");
+                    break;
+                case "notifications":
+                    startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                    reply("{\"version\":1,\"opened\":true}");
+                    break;
                 case "link": showLink(request); break;
-                case "start": review(); break;
+                case "start": starting = true; checkVpn(false); break;
                 case "tailnet":
                     tailnet = new Tailnet(this, this::reply);
                     tailnet.open();
@@ -190,20 +204,6 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void review() {
-        starting = true;
-        dialog = new AlertDialog.Builder(this).setTitle("Start Pingrunner VPN?")
-            .setMessage("Android has one VPN slot. Disconnect other VPNs first. Do not switch if you rely on remote access. Approving Pingrunner can revoke another VPN’s permission. Check always-on VPN and lockdown in Android settings. To restore the previous VPN, stop Pingrunner and reconnect in the original app.\n\nPingrunner routes other apps’ IPv4 and IPv6 traffic. Tailscale is optional and requires a separate connection. Stop ends both paths.")
-            .setNegativeButton("Cancel", (d, w) -> cancel()).setOnCancelListener(d -> cancel())
-            .setPositiveButton("Continue", (d, w) -> {
-                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
-                } else checkVpn(false);
-            }).create();
-        dialog.setOnDismissListener(d -> dialog = null);
-        dialog.show();
-    }
-
     private void checkVpn(boolean afterConsent) {
         Host.queue.execute(() -> {
             boolean available = EngineService.available(getApplicationContext());
@@ -220,17 +220,21 @@ public final class MainActivity extends Activity {
         });
     }
 
-    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
-        super.onRequestPermissionsResult(code, permissions, grants);
-        if (code == NOTIFICATIONS && starting) checkVpn(false);
-    }
-
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (code == FILE && picking != null) {
             Uri uri = data == null ? null : data.getData();
             if (result != RESULT_OK || uri == null) cancel();
             else Host.request(getApplicationContext(), picking, uri, null, this::reply);
+        } else if (code == INSTALL_PERMISSION) {
+            if (updater == null) {
+                android.widget.Toast.makeText(this, "Check for app updates again to continue.", android.widget.Toast.LENGTH_LONG).show();
+            } else if (getPackageManager().canRequestPackageInstalls()) updater.download();
+            else reply(Host.error("Android did not allow installs from Pingrunner."));
+        } else if (code == INSTALL && updater != null) {
+            // Only the old process returns here. Successful replacement starts
+            // a new process when the user taps Open.
+            reply("{\"version\":1,\"update\":{\"installedPrompt\":true}}");
         } else if (code == VPN && starting) {
             if (result != RESULT_OK) cancel(); else checkVpn(true);
         }

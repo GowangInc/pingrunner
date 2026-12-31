@@ -34,18 +34,14 @@ body.phone .tests{height:47px;padding:2px 6px;gap:7px}body.phone .tests button{f
 .live #case:before{top:3px;left:3px;border-top:1px solid #3fd6ff80;border-left:1px solid #3fd6ff80}
 .live #case:after{bottom:3px;right:3px;border-bottom:1px solid #3fd6ff80;border-right:1px solid #3fd6ff80}
 .live .titlebar{margin:0;padding:0 10px 0 8px;gap:12px;flex:none;min-height:0;background:linear-gradient(105deg,#060a10 45%,#0d1a28);border:1px solid #1e3c50;box-shadow:none}
-.live .runway{flex:1;min-width:0;overflow:hidden;container-type:inline-size;background:linear-gradient(90deg,#132e44,transparent) 0 88%/100% 1px no-repeat}
+.live .titlebar .runway{display:block;flex:1;min-width:0;height:auto;padding:0;border:0;overflow:hidden;container-type:inline-size;background:linear-gradient(90deg,#132e44,transparent) 0 88%/100% 1px no-repeat}
 .live .titlebar .wordmark{position:relative;display:flex;align-items:center;gap:10px;width:max-content;font-size:16px;letter-spacing:4px}
 .live .wordmark:before{content:'';position:absolute;right:calc(100% + 7px);width:94px;height:14px;background:linear-gradient(90deg,transparent,#6c58ec) right top/65% 1px,linear-gradient(90deg,transparent,#4de5ff) right center/100% 2px,linear-gradient(90deg,transparent,#0d9ecf) right bottom/40% 1px;background-repeat:no-repeat}
 .live .titlebar .banner{width:48px;height:48px;aspect-ratio:1;border:1px solid #2b5b74;box-shadow:0 0 14px #0f3a50}
-.live .titlebar .motion{display:none;min-width:32px;height:44px;background:none;border:0;color:var(--muted)}
-.live .motion:before{content:'';width:9px;height:12px;border-inline:3px solid}
-.live .paused+.motion:before{width:0;height:0;border:6px solid transparent;border-left:10px solid currentColor;border-right:0}
-@supports (width:1cqw){
-  @media(prefers-reduced-motion:no-preference){
-    .live .runway:not(.paused) .wordmark{animation:run-banner 6s linear -0.72s infinite}
-    .live .titlebar .motion{display:inline-flex}
-  }
+.live .runway:not(.paused) .wordmark{animation:run-banner 6s linear -0.72s infinite}
+@supports not (width:1cqw){
+  @keyframes run-legacy{from{left:0;transform:translateX(-100%)}12%{left:0;transform:none}88%{left:100%;transform:translateX(-100%)}to{left:100%;transform:none}}
+  .live .runway:not(.paused) .wordmark{animation-name:run-legacy}
 }
 .live .titlebar #about{font:600 14px var(--face);color:#bfeeff;background:#0d2434;border:1px solid #2b5b74;min-width:64px;height:36px;letter-spacing:0}
 .live .screen,.live .list,.live .bar{border:1px solid #1e3c50;box-shadow:inset 0 1px 2px #000}

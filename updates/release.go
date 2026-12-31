@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const Version = "3.0.3"
+const Version = "3.0.4"
 const repository = "GowangInc/pingrunner"
 const api = "https://api.github.com/repos/" + repository + "/releases/latest"
 const maxAsset = 256 << 20

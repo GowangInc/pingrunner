@@ -3,11 +3,11 @@
   const desktop = window.webkit?.messageHandlers?.pingrunner;
   const pages=['Home',...sections];
   let host, waiting, state, revision = 0, page = 'Home', order = 0;
-  let all = false, search = false, phrase = '', returnFocus, toastTimer, pendingPreview, pendingStart;
+  let all = false, search = false, phrase = '', returnFocus, toastTimer, pendingPreview;
   document.body.classList.add('live');
   const header=document.querySelector('.titlebar');
   const badge=document.querySelector('.banner');
-  const track=document.createElement('span');
+  const track=document.createElement('button');
   const runner=header.querySelector('b');
   track.className='runway';
   runner.className='wordmark';
@@ -15,14 +15,15 @@
   runner.append(badge);
   track.append(runner);
   header.querySelector('.chev').replaceWith(track);
-  const motion=document.createElement('button');
-  motion.className='motion';
-  motion.title='Pause banner';
-  motion.onclick=()=>{
-    const paused=track.classList.toggle('paused');
-    motion.title=paused?'Play banner':'Pause banner';
-  };
-  header.querySelector('.groove').replaceWith(motion);
+  header.querySelector('.groove').remove();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function pauseBanner(paused) {
+    track.classList.toggle('paused',paused);
+    track.setAttribute('aria-label',paused?'Play Pingrunner banner':'Pause Pingrunner banner');
+  }
+  pauseBanner(reduced.matches);
+  reduced.onchange=e=>pauseBanner(e.matches);
+  track.onclick=()=>pauseBanner(!track.classList.contains('paused'));
   $('about').textContent='Help';
   $('modes').after($('strip'));
   $('strip').setAttribute('role','status');
@@ -64,7 +65,7 @@
     (dialog.querySelector('#body :is(input,select,button,summary):not(:disabled)') || dialog.querySelector('button')).focus({preventScroll:true});
   }
   function finish() {
-    pendingPreview=pendingStart=null;
+    pendingPreview=null;
     if(dialog.open) dialog.close();
     restoreFocus(returnFocus);
     returnFocus=null;
@@ -77,7 +78,6 @@
     (button || document.querySelector('#nav [aria-current]'))?.focus({preventScroll:true});
   }
   function report(e) {
-    if(pendingStart) finish();
     if(!state) $('loading').textContent=e.message;
     else if(dialog.open) {
       $('error').textContent=e.message;
@@ -103,26 +103,14 @@
     waiting=null;
     let r;
     try { r=JSON.parse(text); } catch { reject(Error('Could not read the engine response.')); return; }
-    if(r?.version!==1 || (!r.state && !r.error && !r.update)) {reject(Error('Incompatible engine response.'));return;}
+    if(r?.version!==1 || (!r.state && !r.error && !r.update && !r.opened)) {reject(Error('Incompatible engine response.'));return;}
     if(r.state) { state=r.state; revision=r.revision; }
     if(r.error) reject(Error(r.error)); else resolve(r);
   }
   async function poll() {
-    if(!host || waiting || (dialog.open && !pendingStart) || document.hidden) return;
+    if(!host || waiting || dialog.open || document.hidden) return;
     const old=state, before=revision;
     await send('state');
-    if(pendingStart && !state.testing) {
-      const {id, generation, group}=pendingStart;
-      finish();
-      // A check can outlive its dialog. Never start on a replacement, a stale result or a hidden window.
-      const fresh=!document.hidden && !state.running && revision===generation+1 && !state.expired;
-      const ok=fresh && (group
-        ?(()=>{const winner=state.leaders[id.slice('region:'.length)];return !!winner && !!server(winner)?.delay})()
-        :state.current.server===id && !!server(id)?.delay);
-      if(ok) await send('start');
-      render(true);
-      return;
-    }
     if(!old || before!==revision || old.running!==state.running || old.tailscale!==state.tailscale || old.incoming!==state.incoming || old.expired!==state.expired || old.auto!==state.auto || old.testing!==state.testing || old.finished!==state.finished) render(true);
     else if(old.sequence!==state.sequence) {
       if(page==='Activity') render(true);
@@ -133,7 +121,6 @@
     host=channel;
     poll().catch(report);
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden && pendingStart) finish();
       if(!document.hidden) poll().catch(report);
     });
     window.addEventListener('resize',()=>document.body.classList.toggle('phone',state?.mobile||innerWidth<500));
@@ -144,22 +131,16 @@
     const t=Math.max(0,Math.floor(Date.now()/1000)-state.started);
     $('time').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(x=>String(x).padStart(2,'0')).join(':');
   }
-  const savedGroup=()=> {
-    const key=state.selection.startsWith('region:')?state.selection.slice('region:'.length):'';
-    return key && state.current.blocked && !state.leaders[key] && state.servers.some(s=>s.favorite&&s.region===key)?key:'';
-  };
   function status() {
     const active=state.running, chosen=selected(), automatic=state.selection.startsWith('region:');
-    const blocked=state.current.blocked, untested=chosen && !chosen.delay && !blocked;
-    const group=savedGroup();
+    const blocked=state.current.blocked;
     const name=state.mobile?'VPN':'App proxy';
     const title=`${name} ${active?'on':'off'}`;
     const [action,next]=active?['power','Stop '+service()]:
       state.expired?['subscription','Subscription']:
-      group||untested?['power','Test & start']:
-      blocked?['pick','Choose server']:['power','Start '+service()];
+      blocked?['pick','Choose server']:['power',state.mobile?'Connect':'Start proxy'];
     const selection=chosen?displayName(chosen):label(state.selection);
-    const tone=state.expired||blocked&&(active||!group||state.lastTest)?'warn':active?'good':'';
+    const tone=state.expired||blocked?'warn':active?'good':'';
     const indicator=`<span class="lamp"></span>${title}${active?'<small id="time" class="mono dim"></small>':''}`;
     notices();
     if(page!=='Home') {
@@ -167,14 +148,14 @@
       clock();
       return;
     }
-    const context=state.mobile?'Routes other apps on this device':'Only apps using this proxy are routed';
-    const kind=automatic?`${state.selection.split(':')[1]} · Fastest favorite`:'Default server';
+    const context=state.mobile?(state.testing&&!active&&!blocked?'Connecting stops the current server test.':'Routes other apps on this device'):'Only apps using this proxy are routed';
+    const kind=automatic?`${state.selection.split(':')[1]} · Auto`:'Default server';
     const canProbe=chosen?.verified && !state.expired && !state.testing;
     const tested=chosen && !chosen.online?'warn':chosen?.delay?'good':'cyan';
     const probeLabel=chosen?.delay?latency(chosen):chosen?.online?'Test':'Retest';
     $('status').innerHTML=`<div class="connection ${tone}">
       <h1 tabindex="-1">${indicator}</h1>
-      <button class="connect" data-act="${action}" ${!active && (untested||group) && state.testing?'disabled':''}>
+      <button class="connect" data-act="${action}">
         ${icon(action==='power'?'power':'right')}<span>${esc(next)}</span>
       </button>
       <span class="scope-note">${context}</span></div>
@@ -198,9 +179,8 @@
     else if(state.current.blocked) {
       const chosen=selected();
       if(removedFavorite(chosen)) warnings.push('Default server removed from Favorites. Open the server menu to restore it or pick another.');
-      else if(savedGroup()) {
-        if(state.running || state.lastTest) warnings.push('No favorite in this region passed. Retest or choose another server.');
-      } else warnings.push(chosen?.online===false?'Server test failed. Retest or choose another server.':'Default route unavailable. Choose another server.');
+      else if(state.selection.startsWith('region:')) warnings.push('No available favorite in this region. Retest or choose another server.');
+      else warnings.push(chosen?.online===false?'Server test failed. Retest or choose another server.':'Default route unavailable. Choose another server.');
     } else if(last?.failed) warnings.push('Last connection failed. Open Activity for details.');
     $('strip').hidden=!warnings.length;
     $('strip').textContent=warnings.join(' ');
@@ -222,6 +202,7 @@
       <h3>Network</h3>
       ${buttonRow('coverage',state.mobile?'VPN coverage':'Set up an app',state.mobile?'Which apps and destinations are routed':coverage(),'monitor')}
       ${state.mobile?buttonRow('tailnet','Tailscale',state.running?`${state.tailscale||'Off'} · Incoming ${state.incoming?'TCP '+state.incoming:'off'}`:'Start the VPN to connect','lock'):''}
+      ${state.mobile?buttonRow('notifications','VPN notifications','Show connection details in the notification shade','activity'):''}
       <h3>Maintenance</h3>
       ${buttonRow('undo','Restore previous settings',state.undo?'Keep current prices and health':'No previous changes','clock',!state.undo)}`;
     $('page').innerHTML=heading(first?'Add your servers':'Settings',first?btn('coverage','How it works'):'')+
@@ -341,8 +322,7 @@
         return btn('pool',`${flag(code)}<span class="details">${regions[code]} · Auto<small class="clamp dim">${esc(displayName(s))}</small></span><span class="good">${latency(s)}</span>`,code,'route');
       }).join('')}</div>`:'<p class="info">Test favorites to find the fastest servers in each region.</p>'}
       ${favoriteCount()&&!state.testing&&!state.expired?btn('latency','Test favorites'):''}
-      ${btn('browse','Choose a specific server','','raised primary')}
-      ${chosen && !state.running && !state.testing && !state.current.blocked && !chosen.delay?btn('startNow','Start '+service()+' without testing'):''}`);
+      ${btn('browse','Choose a specific server','','raised primary')}`);
   }
   async function preview(edit,title) {
     const {proposed:p,previewId,changes=[]}=await send('preview',{edit});
@@ -407,30 +387,37 @@
     dialog.querySelector('[data-act=site]').onclick=()=>routeEditor(null,{kind:ip?'cidr':'domain',match:f.host+(ip?f.host.includes(':')?'/128':'/32':''),via:'default'});
     if(f.app) dialog.querySelector('[data-act=byapp]').onclick=()=>routeEditor(null,{kind:'app',match:f.app,via:'default'});
   }
+  const browserDownload=()=>state.mobile?btn('updateBrowser','Download APK in browser'):'';
   async function act(a,v) {
-    if(a==='close' && pendingStart) { finish(); return; }
     if(waiting) return;
     switch(a) {
-      case 'about': return modal('Using Pingrunner',`<p class="info mono">Version ${esc(state.version)}</p><p>${state.mobile?'Start the Android VPN to route other apps.':'Start the proxy and set it up in each app you want to route.'}</p><p><b>Test &amp; start</b> checks an untested server before starting. To skip this check, open the default server menu. Tests use subscription data.</p>
-        <p><b>Test favorites</b> checks HTTPS response times, two servers at a time. Lower is faster. A failed server stays blocked until it passes.</p>
+      case 'about': return modal('Using Pingrunner',`<p class="info mono">Version ${esc(state.version)}</p><p>${state.mobile?'Tap Connect to start the VPN. Android may ask for permission.':'Start the proxy and set it up in each app you want to route.'} Testing is optional. A saved region uses its first eligible favorite until you test.</p>
+        <p><b>Test favorites</b> checks HTTPS response times, two servers at a time. Lower is faster. A failed server stays blocked for this session unless it passes a retest.</p>
         <p>Tap the default server to follow the fastest favorite in a region, or select a row to keep one server. Auto 5m repeats tests while this window is visible${state.mobile?' on an unmetered network':''} and backs off after failures.</p>
         ${btn('coverage',state.mobile?'VPN and Tailscale':'Set up an app','','raised primary')}${btn('updateCheck','Check for updates','','raised')}${btn('close','Close')}`);
       case 'updateCheck': {
         modal('App updates','<p>Checking the latest stable GitHub release…</p>');
-        const {update}=await send('updateCheck');
+        let update;
+        try { ({update}=await send('updateCheck')); }
+        catch(e) {
+          modal('App updates',`${btn('updateCheck','Check again','','raised primary')}${browserDownload()}${btn('close','Close')}`);
+          report(e);return;
+        }
         if(!update.available) return modal('App updates',`<p>Pingrunner ${esc(update.current||state.version)} has no newer stable release available.</p>${btn('close','Close')}`);
-        return modal('App update available',`<p>Installed: <b>${esc(update.current)}</b><br>Available: <b>${esc(update.tag)}</b> · ${(update.size/1048576).toFixed(1)} MiB</p><p>The download is verified against GitHub’s SHA-256 digest. Profiles and settings are stored separately.</p>${state.running?'<p class="info">Stop Pingrunner before updating, and make sure you have local access.</p>':btn('updateDownload','Download and install','','raised primary')}${btn('close','Close')}`);
+        return modal('App update available',`<p>Installed: <b>${esc(update.current)}</b><br>Available: <b>${esc(update.tag)}</b> · ${(update.size/1048576).toFixed(1)} MiB</p><p>${state.mobile?'Tap Update in Android’s installer, then Open. Your settings are saved and the VPN stays off.':'The download is verified against GitHub’s SHA-256 digest. Profiles and settings are stored separately.'}</p>${state.running?'<p class="info">Stop Pingrunner before updating, and make sure you have local access.</p>'+browserDownload():btn('updateDownload','Download and install','','raised primary')}${btn('close','Close')}`);
       }
       case 'updateDownload': {
         modal('App update','<p>Downloading and verifying the release. Keep Pingrunner open.</p>');
         try {
           const {update}=await send('updateDownload');
-          return modal('App update',`<p>${update.installedPrompt?'Confirm the upgrade in Android’s installer.':'The verified replacement is ready. Pingrunner will close and reopen.'}</p>${btn('close','Close')}`);
+          if(update.installedPrompt) return modal('App update',`<p>Still on ${esc(state.version)}. You can try again or close this window.</p>${btn('updateDownload','Retry download and install','','raised primary')}${browserDownload()}${btn('close','Close')}`);
+          return modal('App update',`<p>The verified replacement is ready. Pingrunner will close and reopen.</p>${btn('close','Close')}`);
         } catch(e) {
-          modal('App update',`<p>Update not installed.</p>${btn('updateDownload','Retry download and install','','raised')}${btn('updateCheck','Check again')}${btn('close','Close')}`);
+          modal('App update',`<p>Update not installed.</p>${btn('updateDownload','Retry download and install','','raised primary')}${browserDownload()}${btn('updateCheck','Check again')}${btn('close','Close')}`);
           report(e);return;
         }
       }
+      case 'updateBrowser':case 'notifications':await send(a);break;
       case 'coverage': return showCoverage();
       case 'close': if(pendingPreview) {await send('cancel'); render(true);} finish(); return;
       case 'page': return navigate(v);
@@ -440,24 +427,7 @@
         await send(a); all=!state.servers.some(s=>s.favorite);navigate('Home');toast(a==='refresh'?'Profile refreshed.':`${state.servers.length} servers added. Compare favorites in Servers.`);return;
       case 'power':
         if(state.tailscale) return modal('Stop VPN?',`<p>Stopping ends subscription routing and Tailscale. Remote access to this phone will stop. To keep public routing, disconnect only Tailscale.</p>${buttons('stopBoth','Stop VPN')}`);
-        if(!state.running && savedGroup()) {
-          const group=savedGroup();
-          pendingStart={id:'region:'+group,generation:revision,group:true};
-          modal('Testing before start',`<p>Checking HTTPS through every favorite in <b>${esc(regions[group]||group)}</b>. The ${service()} will start only if one responds, and stays with this group.</p>${btn('close','Cancel start')}`);
-          await send('test',{edit:{value:'region:'+group}});
-          render(true);
-          return;
-        }
-        if(!state.running && selected() && !selected().delay) {
-          const id=state.current.server;
-          pendingStart={id,generation:revision};
-          modal('Testing before start',`<p>Checking HTTPS through <b>${esc(selected().name)}</b>. The ${service()} will start only if this server responds.</p>${btn('close','Cancel start')}`);
-          await send('test',{edit:{value:id}});
-          render(true);
-          return;
-        }
         await send(state.running?'stop':'start');break;
-      case 'startNow':finish();await send('start');break;
       case 'stopBoth':await send('stop');break;
       case 'tailnet':
         if(!state.running) return showCoverage();

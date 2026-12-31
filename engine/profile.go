@@ -191,7 +191,7 @@ func (c *Client) install(s snapshot, op string) error {
 	for i := range plan.Servers {
 		v := &plan.Servers[i]
 		// Verified denotes enforced server authentication, not reachability.
-		// Untested manual entries may be tried; automatic routes need a 204.
+		// A saved default may connect before any optional latency tests.
 		v.Verified = v.ID != ""
 		v.Online = v.Verified
 		if op == "refresh" {

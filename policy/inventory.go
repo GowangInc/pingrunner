@@ -93,12 +93,24 @@ func RegionHint(name string) string {
 // Fastest reports the same regional winner for the list and automatic routes.
 // Equal measurements retain provider order. A pin is never part of this choice.
 func (p Plan) Fastest(region string) string {
+	return p.regionalServer(region, false)
+}
+
+// Only the default connection may start on an untested favorite. Never
+// publish it as a measured winner or use it for a separate regional rule.
+func (p Plan) regionalServer(region string, allowUntested bool) string {
 	var best Server
 	for _, s := range p.Servers {
-		if region == "" || s.Region != region || !p.Favorite(s) || !s.Verified || !s.Eligible || !s.Online || s.Delay <= 0 {
+		if region == "" || s.Region != region || !s.Verified || !s.Eligible || !s.Online || !p.Favorite(s) {
 			continue
 		}
-		if best.ID == "" || s.Delay < best.Delay {
+		if s.Delay <= 0 {
+			if allowUntested && best.ID == "" {
+				best = s
+			}
+			continue
+		}
+		if best.Delay <= 0 || s.Delay < best.Delay {
 			best = s
 		}
 	}
@@ -106,7 +118,8 @@ func (p Plan) Fastest(region string) string {
 }
 
 func (p Plan) Resolve(via, reason string) Decision {
-	if via == Default {
+	isDefault := via == Default
+	if isDefault {
 		via = p.Selection
 	}
 	if via == Direct {
@@ -133,7 +146,7 @@ func (p Plan) Resolve(via, reason string) Decision {
 	kind, key, _ := strings.Cut(via, ":")
 	switch kind {
 	case "region":
-		id := p.Fastest(key)
+		id := p.regionalServer(key, isDefault)
 		if id == "" {
 			return block("No verified, reachable favorites in this region.")
 		}

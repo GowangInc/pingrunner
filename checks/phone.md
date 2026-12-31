@@ -10,9 +10,13 @@ On an isolated Android 10+ test device, open **Pingrunner Lab → Run local netw
 
 ## Home and navigation
 
-On a disposable guest, import a test profile. Verify that Home shows the saved server, mode and **Test & start** without listing servers. Open **Routes → Add route**. Back must close the editor without adding a rule; Back again must return to Home. Open **Settings → Replace profile**, cancel and check that the server and mode are unchanged.
+On a disposable guest, import a test profile. Verify that Home shows the saved server, mode and **Connect** without listing servers. The banner moves by default unless reduced motion is enabled. Tap the banner twice to pause and resume. Open **Routes → Add route**. Back must close the editor without adding a rule; Back again must return to Home. Open **Settings → Replace profile**, cancel and check that the server and mode are unchanged.
 
-With an unreachable test server, **Test & start** must leave the VPN off and offer recovery. Check **Servers** for one failure, then **Test favorites** for the full count. With a working test server, test it without starting, then tap **Start VPN**. The native review must open directly, not the server picker. Cancel and verify the VPN is still off.
+Tap **Connect** before any test. With no prior VPN consent, expect only Android’s VPN dialog. Cancel and verify the VPN stays off. On an authorized guest, approve once, stop and reconnect. No tests or extra dialogs should appear. Stop and use the separate **Test** button on an unreachable server. Check that the failed server is blocked and **Servers** counts only that test.
+
+## In-app upgrade
+
+Use two increasing versions with the same test signer on a disposable guest. Save a server and nondefault mode. With the VPN off, check for updates, tap **Download and install**, allow installs from Pingrunner if authorized and return. Cancel Android’s update prompt once and verify the old version remains. Repeat and confirm **Update**. Tap **Open** in Android’s installer. Verify that the new version returns to Home with the same server and mode, VPN off. For a failed download, check that the browser option opens only the official GitHub APK URL on request.
 
 ## Android app: combined VPN and Tailscale
 

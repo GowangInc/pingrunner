@@ -137,13 +137,13 @@ func TestRegionalColdStart(t *testing.T) {
 	ids := r.State.Servers
 	preview := invoke(t, c, request{Op: "preview", Revision: r.Revision, Edit: policy.Edit{Kind: "select", Value: "region:HK"}}, true)
 	invoke(t, c, request{Op: "apply", Revision: preview.Revision, ID: preview.PreviewID}, true)
-	// A cold start with a saved group refuses to start and keeps the saved group.
 	v := invoke(t, c, request{Op: "state"}, true).State
-	if !v.Current.Blocked || v.Selection != "region:HK" {
-		t.Fatal("cold regional start was not blocked")
+	if v.Current.Blocked || v.Current.Server != ids[2].ID || v.Selection != "region:HK" || v.Testing || v.Leaders["HK"] != "" {
+		t.Fatal("cold regional default must be ready without claiming a measured winner")
 	}
-	invoke(t, c, request{Op: "start"}, false)
-	// One tap scopes the check to exactly that region's Favorites.
+	if !c.session.Active.Resolve("region:HK", "").Blocked {
+		t.Fatal("an untested default leaked into an explicit regional rule")
+	}
 	if targets := testTargets(c.session.Active, "region:HK"); len(targets) != 1 || c.session.Active.Servers[targets[0]].ID != ids[2].ID {
 		t.Fatal("regional test picked the wrong favorites")
 	}

@@ -1,6 +1,5 @@
 package org.pingrunner.app;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -42,16 +41,8 @@ final class Update {
         if (!EngineService.idleForUpdate()) { reply.accept(Host.error("Stop Pingrunner VPN before installing an update. Use local device access.")); return; }
         if (offer == null) { reply.accept(Host.error("Check for updates first.")); return; }
         if (!activity.getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(activity).setTitle("Allow Pingrunner updates?")
-                .setMessage("Android requires permission to install app updates from Pingrunner. Enable it in system settings, then return and tap Download and install again.")
-                .setNegativeButton("Cancel", (d,w) -> reply.accept(Host.error("Update cancelled.")))
-                .setOnCancelListener(d -> reply.accept(Host.error("Update cancelled.")))
-                .setPositiveButton("Open settings", (d,w) -> {
-                    try {
-                        activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:"+activity.getPackageName())));
-                        reply.accept(Host.error("Return after allowing installs and tap Download and install again."));
-                    } catch (Exception failed) { reply.accept(Host.error("Open Android settings and allow app installs for Pingrunner.")); }
-                }).show();
+            activity.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:"+activity.getPackageName())), MainActivity.INSTALL_PERMISSION);
             return;
         }
         JSONObject selected = offer;
@@ -80,21 +71,30 @@ final class Update {
                     saved.delete();
                     Host.reply(reply, Host.error("The APK is not a newer Pingrunner build signed by the same key. Do not uninstall the existing app.")); return;
                 }
-                Host.main.post(() -> {
-                    try {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        if (!EngineService.idleForUpdate()) { reply.accept(Host.error("Stop Pingrunner VPN before installing the verified update.")); return; }
-                        Intent install = new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateProvider.APK, "application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        activity.startActivity(install);
-                        answer("update", new JSONObject().put("installedPrompt",true));
-                    } catch (Exception failed) { reply.accept(Host.error("Android could not open its package installer. Your existing app is unchanged.")); }
-                });
+                Host.main.post(this::install);
             } catch (Exception failed) {
                 if (saved != null) saved.delete();
                 Host.reply(reply, Host.error("Update download or verification failed. Your existing app is unchanged."));
             }
         });
+    }
+
+    private void install() {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        if (!activity.hasWindowFocus() || !EngineService.idleForUpdate()) {
+            reply.accept(Host.error("Keep Pingrunner open with the VPN off while updating."));
+            return;
+        }
+        // Let the system installer offer Open. Android can block foreground
+        // launches from a completion callback after replacing our process.
+        Intent install = new Intent(Intent.ACTION_VIEW)
+            .setDataAndType(UpdateProvider.APK, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            activity.startActivityForResult(install, MainActivity.INSTALL);
+        } catch (RuntimeException failed) {
+            reply.accept(Host.error("Android could not open its package installer. Your existing app is unchanged."));
+        }
     }
 
     private void answer(String key, JSONObject result) {
