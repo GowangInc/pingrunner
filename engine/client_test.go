@@ -129,6 +129,46 @@ func TestSelectedServerCheck(t *testing.T) {
 	}
 }
 
+func TestRegionalColdStart(t *testing.T) {
+	text, _ := fixture()
+	c := New(false)
+	defer c.Close()
+	r := invoke(t, c, request{Op: "file", Payload: base64.StdEncoding.EncodeToString([]byte(text))}, true)
+	ids := r.State.Servers
+	preview := invoke(t, c, request{Op: "preview", Revision: r.Revision, Edit: policy.Edit{Kind: "select", Value: "region:HK"}}, true)
+	invoke(t, c, request{Op: "apply", Revision: preview.Revision, ID: preview.PreviewID}, true)
+	// A cold start with a saved group refuses to start and keeps the saved group.
+	v := invoke(t, c, request{Op: "state"}, true).State
+	if !v.Current.Blocked || v.Selection != "region:HK" {
+		t.Fatal("cold regional start was not blocked")
+	}
+	invoke(t, c, request{Op: "start"}, false)
+	// One tap scopes the check to exactly that region's Favorites.
+	if targets := testTargets(c.session.Active, "region:HK"); len(targets) != 1 || c.session.Active.Servers[targets[0]].ID != ids[2].ID {
+		t.Fatal("regional test picked the wrong favorites")
+	}
+	if targets := testTargets(c.session.Active, ""); len(targets) != 3 {
+		t.Fatal("full favorites test changed scope")
+	}
+	if err := c.beginTest("region:XX"); err == nil || !strings.Contains(err.Error(), "No favorites in XX") {
+		t.Fatal("empty region was not reported")
+	}
+	run := func(delays map[string]int) *view {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		c.round++
+		c.testCancel = cancel
+		c.runTest(ctx, c.round, c.pool, testTargets(c.session.Active, "region:HK"), func(_ context.Context, _ *pool, id string) int { return delays[id] })
+		return invoke(t, c, request{Op: "state"}, true).State
+	}
+	if v = run(nil); !v.Current.Blocked || v.Selection != "region:HK" || v.Leaders["HK"] != "" {
+		t.Fatal("a failed regional check started routing or dropped the group")
+	}
+	invoke(t, c, request{Op: "start"}, false)
+	if v = run(map[string]int{ids[2].ID: 9}); v.Current.Blocked || v.Current.Server != ids[2].ID || v.Selection != "region:HK" {
+		t.Fatal("the fresh regional winner did not become startable")
+	}
+}
 func TestRegionalChecks(t *testing.T) {
 	text, _ := fixture()
 	c := New(true)

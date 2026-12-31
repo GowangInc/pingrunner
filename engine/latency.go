@@ -10,10 +10,13 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	M "github.com/sagernet/sing/common/metadata"
+
+	"pingrunner/policy"
 )
 
 const healthURL = "https://www.gstatic.com/generate_204?pingrunner=latency"
@@ -52,6 +55,23 @@ func (c *Client) cancelTest() {
 	c.finished, c.total = 0, 0
 }
 
+// One latency round covers all Favorites, a single pinned server, or a saved region's Favorites.
+func testTargets(plan policy.Plan, only string) []int {
+	var indices []int
+	for i, s := range plan.Servers {
+		if !s.Verified {
+			continue
+		}
+		if only == "" && plan.Favorite(s) || only == s.ID {
+			indices = append(indices, i)
+			continue
+		}
+		if region, ok := strings.CutPrefix(only, "region:"); ok && region != "" && plan.Favorite(s) && s.Region == region {
+			indices = append(indices, i)
+		}
+	}
+	return indices
+}
 func (c *Client) beginTest(only string) error {
 	if c.testCancel != nil {
 		return errors.New("A latency test is already running.")
@@ -60,13 +80,11 @@ func (c *Client) beginTest(only string) error {
 		return errors.New("Refresh the expired subscription first.")
 	}
 	plan := c.session.Active
-	var indices []int
-	for i, s := range plan.Servers {
-		if s.Verified && (only == "" && plan.Favorite(s) || only == s.ID) {
-			indices = append(indices, i)
-		}
-	}
+	indices := testTargets(plan, only)
 	if len(indices) == 0 {
+		if region, ok := strings.CutPrefix(only, "region:"); ok && region != "" {
+			return errors.New("No favorites in " + region + " yet.")
+		}
 		return errors.New("Choose a Favorite or an available server first.")
 	}
 	ctx, cancel := context.WithCancel(context.Background())

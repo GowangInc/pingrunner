@@ -86,12 +86,14 @@
     const old=state, before=revision;
     await send('state');
     if(pendingStart && !state.testing) {
-      const {id, generation}=pendingStart;
+      const {id, generation, group}=pendingStart;
       finish();
       // A check can outlive its dialog. Never start on a replacement, a stale result or a hidden window.
-      if(!document.hidden && !state.running && revision===generation+1 && state.current.server===id && server(id)?.delay && !state.expired) {
-        await send('start');
-      }
+      const fresh=!document.hidden && !state.running && revision===generation+1 && !state.expired;
+      const ok=fresh && (group
+        ?(()=>{const winner=state.leaders[id.slice('region:'.length)];return !!winner && !!server(winner)?.delay})()
+        :state.current.server===id && !!server(id)?.delay);
+      if(ok) await send('start');
       render(true);
       return;
     }
@@ -112,13 +114,18 @@
     const t=Math.max(0,Math.floor(Date.now()/1000)-state.started);
     $('time').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(x=>String(x).padStart(2,'0')).join(':');
   }
+  const savedGroup=()=> {
+    const key=state.selection.startsWith('region:')?state.selection.slice('region:'.length):'';
+    return key && state.current.blocked && !state.leaders[key] && state.servers.some(s=>s.favorite&&s.region===key)?key:'';
+  };
   function status() {
     const active=state.running, chosen=selected(), automatic=state.selection.startsWith('region:');
     const blocked=state.current.blocked, untested=chosen && !chosen.delay && !blocked;
+    const group=savedGroup();
     const name=state.mobile?'VPN':'App proxy';
     const title=`${name} ${active?'on':'off'}`;
-    const next=active?'Stop '+service():state.expired?'Subscription':blocked?'Choose server':untested?'Test & start':'Start '+service();
-    const action=active?'power':state.expired?'subscription':blocked?'pick':'power';
+    const next=active?'Stop '+service():state.expired?'Subscription':group||untested?'Test & start':blocked?'Choose server':'Start '+service();
+    const action=active?'power':state.expired?'subscription':group||untested?'power':'pick';
     const last=active && state.events?.[0]?.time>=state.started ? state.events[0] : null;
     const context=state.mobile?'Other apps on this device':active && !last?'Waiting for an app to use this proxy':'Only apps configured to use this proxy';
     const selection=chosen?displayName(chosen):label(state.selection);
@@ -366,7 +373,15 @@
         await send(a); all=!state.servers.some(s=>s.favorite);navigate('Servers');toast(a==='refresh'?'Profile refreshed.':`${state.servers.length} servers added. Test favorites to compare them.`);return;
       case 'power':
         if(state.tailscale) return modal('Stop VPN?',`<p>Stopping ends subscription routing and Tailscale. Remote access to this phone will stop. To keep public routing, disconnect only Tailscale.</p>${buttons('stopBoth','Stop VPN')}`);
-        if(!state.running && !selected().delay) {
+        if(!state.running && savedGroup()) {
+          const group=savedGroup();
+          pendingStart={id:'region:'+group,generation:revision,group:true};
+          modal('Testing before start',`<p>Checking HTTPS through every favorite in <b>${esc(regions[group]||group)}</b>. The ${service()} will start only if one responds, and stays with this group.</p>${btn('close','Cancel start')}`);
+          await send('test',{edit:{value:'region:'+group}});
+          render(true);
+          return;
+        }
+        if(!state.running && selected() && !selected().delay) {
           const id=state.current.server;
           pendingStart={id,generation:revision};
           modal('Testing before start',`<p>Checking HTTPS through <b>${esc(selected().name)}</b>. The ${service()} will start only if this server responds.</p>${btn('close','Cancel start')}`);

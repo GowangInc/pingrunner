@@ -22,7 +22,7 @@ Both screenshots use a test profile. The Android emulator is connected to an iso
 ## Connect
 
 1. Choose **Import HTTPS link** or **Open Clash YAML**. On desktop, **Copy from Clash Verge** reads the selected profile and, when available, its HTTPS refresh link. It does not change Verge.
-2. Choose **Test & start** to check the default server before starting. If it fails, choose **Test favorites**, select a working server and confirm **Use server**. For a server that already passed, choose **Start proxy** or **Start VPN**. To start without checking an untested server, open the default server menu.
+2. Choose **Test & start** to check the default server before starting. If it fails, choose **Test favorites**, select a working server and confirm **Use server**. For a server that already passed, choose **Start proxy** or **Start VPN**. To start without checking an untested server, open the default server menu. When the saved choice is a region group, **Test & start** checks that group's Favorites and starts with the fresh winner, keeping the group.
 3. On desktop, choose **Set up an app**. Set the HTTP or SOCKS5 proxy **in the app you want to route** to `127.0.0.1:9368`. Use remote DNS with SOCKS5. No system proxy, DNS setting or existing listener is replaced. Other local processes can use the listener while it is on.
 4. On Android, review the VPN prompt and approve it only on a device where you can safely use the VPN slot. Pingrunner captures IPv4 and IPv6 from other apps, subject to Android exclusions. Stop from the app or VPN notification.
 5. Open **Activity** to see which rule and server handled a connection. A successful dial does not prove the site replied. **Explain route** predicts a decision without making a request or looking up a name.
