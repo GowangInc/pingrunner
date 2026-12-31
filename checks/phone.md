@@ -8,6 +8,12 @@ On an isolated Android 10+ test device, open **Pingrunner Lab → Run local netw
 
 **Review one-app VPN test** is optional and requires separate Android consent. Use only a disposable device with no existing VPN, always-on policy or lockdown. The service limits capture to the lab’s own package and two documentation addresses. It requires the expected package identity and a matching return payload over both address families. It stops after the test. If it hangs, stop the lab through Android’s VPN settings and verify that the VPN indicator clears. Passing does not establish internet coverage or peer reachability.
 
+## Home and navigation
+
+On a disposable guest, import a test profile. Verify that Home shows the saved server, mode and **Test & start** without listing servers. Open **Routes → Add route**. Back must close the editor without adding a rule; Back again must return to Home. Open **Settings → Replace profile**, cancel and check that the server and mode are unchanged.
+
+With an unreachable test server, **Test & start** must leave the VPN off and offer recovery. Check **Servers** for one failure, then **Test favorites** for the full count. With a working test server, test it without starting, then tap **Start VPN**. The native review must open directly, not the server picker. Cancel and verify the VPN is still off.
+
 ## Android app: combined VPN and Tailscale
 
 Use the native app (`org.pingrunner.app`), not the lab. For isolated emulator checks, use a disposable coordinator, test peer and synthetic relays. Only a separate test build may substitute the coordinator at link time. Do not change VPN ownership on a working phone. Verify actual request and response bytes, not just an Online label.

@@ -78,6 +78,8 @@ ui/screenshots/android-v1.png
 ui/screenshots/desktop-v2.png
 ui/screenshots/android-v2.png
 ui/screenshots/android-v3.png
+ui/screenshots/android-home.png
+ui/screenshots/android-settings.png
 android/demo/AndroidManifest.xml
 android/demo/MainActivity.java
 android/demo/res/drawable/ic_pingrunner.xml

@@ -1,13 +1,30 @@
 (() => {
   'use strict';
   const desktop = window.webkit?.messageHandlers?.pingrunner;
-  let host, waiting, state, revision = 0, page = 'Servers', order = 0;
+  const pages=['Home',...sections];
+  let host, waiting, state, revision = 0, page = 'Home', order = 0;
   let all = false, search = false, phrase = '', returnFocus, toastTimer, pendingPreview, pendingStart;
   document.body.classList.add('live');
   const header=document.querySelector('.titlebar');
-  header.replaceChildren(document.querySelector('.banner'),header.querySelector('.groove'),$('about'));
+  const badge=document.querySelector('.banner');
+  const track=document.createElement('span');
+  const runner=header.querySelector('b');
+  track.className='runway';
+  runner.className='wordmark';
+  badge.alt='';
+  runner.append(badge);
+  track.append(runner);
+  header.querySelector('.chev').replaceWith(track);
+  const motion=document.createElement('button');
+  motion.className='motion';
+  motion.title='Pause banner';
+  motion.onclick=()=>{
+    const paused=track.classList.toggle('paused');
+    motion.title=paused?'Play banner':'Pause banner';
+  };
+  header.querySelector('.groove').replaceWith(motion);
   $('about').textContent='Help';
-  $('status').after($('strip'));
+  $('modes').after($('strip'));
   $('strip').setAttribute('role','status');
   const server = (id, view=state) => id && view.servers.find(s=>s.id===id);
   const enabled = () => state.servers.length > 0;
@@ -24,6 +41,7 @@
   const latency = s => s.delay ? `${s.delay} ms` : s.online ? 'Not tested' : 'Failed';
   const service = () => state.mobile?'VPN':'proxy';
   const selected = () => server(state.current.server) || server(state.selection.split(':')[1]);
+  const removedFavorite = s => state.selection.startsWith('fav:') && s?.verified && !s.favorite && !s.exclusion;
   const favoriteCount = () => state.servers.filter(s=>s.favorite).length;
   const displayName = s => s.region ? s.name.replace(/^[\u{1F1E6}-\u{1F1FF}]{2}\s*/u,'') || s.name : s.name;
   const coverage = () => `127.0.0.1:${state.port}`;
@@ -43,12 +61,20 @@
     $('body').innerHTML=html+'<p class="error" role="alert" id="error"></p>';
     if(!dialog.open) dialog.showModal();
     dialog.scrollTop=0;
-    (dialog.querySelector('input') || dialog.querySelector('#body button:not(:disabled)') || dialog.querySelector('button')).focus({preventScroll:true});
+    (dialog.querySelector('#body :is(input,select,button,summary):not(:disabled)') || dialog.querySelector('button')).focus({preventScroll:true});
   }
   function finish() {
     pendingPreview=pendingStart=null;
     if(dialog.open) dialog.close();
-    if(returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+    restoreFocus(returnFocus);
+    returnFocus=null;
+  }
+  function restoreFocus(el) {
+    if(el?.isConnected) return el.focus({preventScroll:true});
+    if(!el?.dataset.act) return;
+    const {act,val}=el.dataset;
+    const button=Array.from(document.querySelectorAll('#case [data-act]')).find(b=>b.dataset.act===act && b.dataset.val===val);
+    (button || document.querySelector('#nav [aria-current]'))?.focus({preventScroll:true});
   }
   function report(e) {
     if(pendingStart) finish();
@@ -97,7 +123,11 @@
       render(true);
       return;
     }
-    if(!old || before!==revision || old.running!==state.running || old.tailscale!==state.tailscale || old.incoming!==state.incoming || old.expired!==state.expired || old.auto!==state.auto || old.testing!==state.testing || old.finished!==state.finished || old.sequence!==state.sequence) render(true);
+    if(!old || before!==revision || old.running!==state.running || old.tailscale!==state.tailscale || old.incoming!==state.incoming || old.expired!==state.expired || old.auto!==state.auto || old.testing!==state.testing || old.finished!==state.finished) render(true);
+    else if(old.sequence!==state.sequence) {
+      if(page==='Activity') render(true);
+      else if(page==='Home') notices();
+    }
   }
   function boot(channel) {
     host=channel;
@@ -124,37 +154,56 @@
     const group=savedGroup();
     const name=state.mobile?'VPN':'App proxy';
     const title=`${name} ${active?'on':'off'}`;
-    const next=active?'Stop '+service():state.expired?'Subscription':group||untested?'Test & start':blocked?'Choose server':'Start '+service();
-    const action=active?'power':state.expired?'subscription':group||untested?'power':'pick';
-    const last=active && state.events?.[0]?.time>=state.started ? state.events[0] : null;
-    const context=state.mobile?'Other apps on this device':active && !last?'Waiting for an app to use this proxy':'Only apps configured to use this proxy';
+    const [action,next]=active?['power','Stop '+service()]:
+      state.expired?['subscription','Subscription']:
+      group||untested?['power','Test & start']:
+      blocked?['pick','Choose server']:['power','Start '+service()];
     const selection=chosen?displayName(chosen):label(state.selection);
+    const tone=state.expired||blocked&&(active||!group||state.lastTest)?'warn':active?'good':'';
+    const indicator=`<span class="lamp"></span>${title}${active?'<small id="time" class="mono dim"></small>':''}`;
+    notices();
+    if(page!=='Home') {
+      $('status').innerHTML=btn('page',`${indicator}<span class="grow clamp">${esc(selection)}</span>${icon('right','small')}`,'Home','return-home '+tone);
+      clock();
+      return;
+    }
+    const context=state.mobile?'Routes other apps on this device':'Only apps using this proxy are routed';
     const kind=automatic?`${state.selection.split(':')[1]} · Fastest favorite`:'Default server';
     const canProbe=chosen?.verified && !state.expired && !state.testing;
     const tested=chosen && !chosen.online?'warn':chosen?.delay?'good':'cyan';
-    $('status').innerHTML=`<div class="connection">
-      <div class="grow"><h1 class="${active?'good':''}"><span class="lamp"></span>${title}${active?'<small id="time" class="mono dim"></small>':''}</h1>
-        <span class="scope-note">${context}</span></div>
-      <button class="raised connect ${active?'':'primary'}" data-act="${action}" ${!active && untested && state.testing?'disabled':''}>${icon(action==='power'?'power':'right')}${esc(next)}</button>
-      </div>
+    const probeLabel=chosen?.delay?latency(chosen):chosen?.online?'Test':'Retest';
+    $('status').innerHTML=`<div class="connection ${tone}">
+      <h1 tabindex="-1">${indicator}</h1>
+      <button class="connect" data-act="${action}" ${!active && (untested||group) && state.testing?'disabled':''}>
+        ${icon(action==='power'?'power':'right')}<span>${esc(next)}</span>
+      </button>
+      <span class="scope-note">${context}</span></div>
       <div class="selection">
         ${btn('pick',`${chosen?flag(chosen.region):icon('servers','cyan')}<span class="identity"><small>${esc(kind)}</small><b class="clamp">${esc(selection)}</b></span>${icon('down','small cyan')}`,'','selected-server','Change default server: '+selection)}
-        ${chosen?`<button data-act="probe" data-val="${esc(chosen.id)}" class="check-one ${tested}" ${canProbe?'':'disabled'} aria-label="Test selected server: ${esc(latency(chosen))}">${icon('activity','small')}${chosen.delay?latency(chosen):chosen.online?'Test':'Retest'}</button>`:''}
-      </div>
-      <div class="access">${state.mobile?
-        btn('tailnet',`${icon('lock','small')}Tailscale · <b class="${state.tailscale==='Online'?'good':''}">${esc(state.tailscale||'Off')}</b><span class="grow"></span>Incoming ${state.incoming?'TCP '+state.incoming:'off'}${icon('right','small')}`,'',''):
-        btn('coverage',`${icon('monitor','small')}<span class="mono">${coverage()}</span><span class="grow"></span>Set up an app${icon('right','small')}`,'','')}</div>`;
+        ${chosen?`<button data-act="probe" data-val="${esc(chosen.id)}" class="check-one ${tested}" ${canProbe?'':'disabled'} aria-label="${probeLabel} · Test selected server">${icon('activity','small')}${probeLabel}</button>`:''}
+      </div>`;
+    $('page').innerHTML=state.mobile?
+      btn('tailnet',`${icon('lock','small')}Tailscale<span class="grow"></span><b class="${state.tailscale==='Online'?'good':''}">${esc(state.tailscale||'Off')}</b>${icon('right','small')}`,'','access'):
+      btn('coverage',`${icon('monitor','small')}Set up an app<span class="grow"></span><span class="mono">${coverage()}</span>${icon('right','small')}`,'','access');
     clock();
     const short={Selective:'Only your rules use a server. Other traffic goes direct.',Smart:`Your rules first, then ${state.ruleCount.toLocaleString()} subscription rules.`,Global:'One server for public traffic, except Direct and Block rules.'};
     $('modes').innerHTML=modes.map(m=>`<button data-act="mode" data-val="${m}" aria-pressed="${m===state.mode}">${icon(m.toLowerCase())}${m}</button>`).join('')+
       `<p class="mode-hint">${short[state.mode]}</p>`;
-    const notices=[];
-    if(!state.persistent) notices.push('Changes won’t be saved. Secure storage is unavailable.');
-    if(state.expired) notices.push('Subscription expired. '+(state.refreshable?'Refresh in Settings.':'Import a new profile in Settings.'));
-    else if(blocked) notices.push(automatic?'No working favorite in this region. Test favorites or change server.':chosen && !chosen.online?'Server test failed. Retest or choose a different server.':'This choice is unavailable. Choose another server.');
-    else if(last?.failed) notices.push('Last connection failed. Open Activity for details.');
-    $('strip').hidden=!notices.length;
-    $('strip').textContent=notices.join(' ');
+  }
+  function notices() {
+    const last=state.running && state.events?.[0]?.time>=state.started ? state.events[0] : null;
+    const warnings=[];
+    if(!state.persistent) warnings.push('Changes won’t be saved. Secure storage is unavailable.');
+    if(state.expired) warnings.push('Subscription expired. '+(state.refreshable?'Refresh in Settings.':'Import a new profile in Settings.'));
+    else if(state.current.blocked) {
+      const chosen=selected();
+      if(removedFavorite(chosen)) warnings.push('Default server removed from Favorites. Open the server menu to restore it or pick another.');
+      else if(savedGroup()) {
+        if(state.running || state.lastTest) warnings.push('No favorite in this region passed. Retest or choose another server.');
+      } else warnings.push(chosen?.online===false?'Server test failed. Retest or choose another server.':'Default route unavailable. Choose another server.');
+    } else if(last?.failed) warnings.push('Last connection failed. Open Activity for details.');
+    $('strip').hidden=!warnings.length;
+    $('strip').textContent=warnings.join(' ');
   }
   function importButtons() {
     return (state.mobile?'':buttonRow('verge','Copy from Clash Verge','Use the selected profile without changing Clash','monitor',state.running))+
@@ -164,15 +213,19 @@
   function settings() {
     const saved=state.persistent?'Encrypted on this device':'Session only · changes will not be saved';
     const expiry=state.expires?'Expires '+new Date(state.expires*1000).toLocaleDateString():'No expiry supplied';
-    $('page').innerHTML=heading(enabled()?'Settings':'Add your servers',btn('coverage','How it works'))+`<div class="list" id="list">
-      ${!enabled()?`<div class="empty">Choose one way to add your servers. ${state.mobile?'The VPN stays off until you start it.':'The proxy stays off. Your system settings won’t change.'}</div>`:''}
-      ${state.mobile&&enabled()?buttonRow('tailnet','Tailscale',state.running?`${state.tailscale||'Off'} · Incoming ${state.incoming?'TCP '+state.incoming:'off'}`:'Start the VPN to connect','lock'):''}
-      ${enabled()?buttonRow('refresh',state.refreshable?'Refresh subscription':'Local file',state.refreshable?expiry:'Import a new file to update these servers','activity',!state.refreshable):''}
-      ${enabled()?buttonRow('regions','Favorite regions',regionCodes().filter(c=>state.regions[c]).join(' · ') || 'Individual stars only','star'):''}
-      ${enabled()?buttonRow('undo','Restore previous settings',state.undo?'Keep current prices and health':'No previous changes','clock',!state.undo):''}
-      ${enabled()?'<div class="empty">'+(state.running?'Stop before replacing this profile.':'Replacing the profile resets custom routes and Favorites.')+'</div>':''}
-      ${buttonRow('updateCheck','Check for app updates','Download a verified GitHub release','activity')}
-      ${importButtons()}<div class="empty">${saved}</div></div>`;
+    const first=!enabled();
+    const profile=first?`<div class="empty">Choose one way to add your servers. The ${service()} stays off until you start it.</div>${importButtons()}`:
+      `<h3>Profile</h3>
+      ${buttonRow('refresh',state.refreshable?'Refresh subscription':'Local file',state.refreshable?expiry:'Replace the file to update these servers','activity',!state.refreshable)}
+      ${buttonRow('replace','Replace profile',state.running?'Stop before replacing this profile':'Import another subscription or file','servers',state.running)}
+      ${buttonRow('regions','Favorite regions',regionCodes().filter(c=>state.regions[c]).join(' · ') || 'Individual stars only','star')}
+      <h3>Network</h3>
+      ${buttonRow('coverage',state.mobile?'VPN coverage':'Set up an app',state.mobile?'Which apps and destinations are routed':coverage(),'monitor')}
+      ${state.mobile?buttonRow('tailnet','Tailscale',state.running?`${state.tailscale||'Off'} · Incoming ${state.incoming?'TCP '+state.incoming:'off'}`:'Start the VPN to connect','lock'):''}
+      <h3>Maintenance</h3>
+      ${buttonRow('undo','Restore previous settings',state.undo?'Keep current prices and health':'No previous changes','clock',!state.undo)}`;
+    $('page').innerHTML=heading(first?'Add your servers':'Settings',first?btn('coverage','How it works'):'')+
+      `<div class="list" id="list">${profile}${buttonRow('updateCheck','Check for app updates','Download a verified GitHub release','activity')}<div class="empty">${saved}</div></div>`;
   }
   function servers() {
     let count=0, tested=0, good=0;
@@ -188,17 +241,17 @@
       if(tested<count) detail=`${count-tested} untested`;
       else if(state.lastTest) detail='<span>Last test </span>'+new Date(state.lastTest*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
     }
-    $('page').innerHTML=`<div class="tools">
+    $('page').innerHTML=heading('Servers',btn('pick','Fastest by region '+icon('down','small')))+`<div class="tools">
       <button class="raised" data-act="favorites" aria-pressed="${!all}">Favorites ${count}</button>
       <button class="raised" data-act="all" aria-pressed="${all}">All ${state.servers.length}</button>
       <span class="groove"></span>${btn('regions','Regions '+icon('down','small'),'','raised region','Edit favorite regions')}
       ${btn('search',icon(search?'close':'search'),'','raised search',search?'Clear search':'Search servers')}</div>
-      ${search?`<div class="searchline"><input id="find" type="search" aria-label="Search servers" placeholder="Name, region or protocol" value="${esc(phrase)}" maxlength="64" autocomplete="off"></div>`:''}
+      ${search?`<div class="searchline"><input id="find" name="find" type="search" aria-label="Search servers" placeholder="Name, region or protocol" value="${esc(phrase)}" maxlength="64" autocomplete="off" spellcheck="false"></div>`:''}
       <div class="tests">
       <button data-act="latency" class="raised" ${count&&!state.testing&&!state.expired?'':'disabled'}>${icon('activity')}Test favorites</button>
       <span role="status" class="sample ${state.testing?'cyan':good?'good':tested?'warn':'dim'}">${progress}${detail?`<small>${detail}</small>`:''}</span>
-      <button data-act="auto" role="switch" aria-checked="${state.auto}" aria-label="Retest favorites about every five minutes" ${state.auto || count&&!state.expired?'':'disabled'}><span aria-hidden="true" class="switch"></span>Auto 5m</button>
-      ${btn('sort','Sort '+(order===1?'↑':order===-1?'↓':'↕'),'','','Sort by response time')}</div>
+      <button data-act="auto" role="switch" aria-checked="${state.auto}" aria-label="Auto 5m · Retest favorites about every five minutes" ${state.auto || count&&!state.expired?'':'disabled'}><span aria-hidden="true" class="switch"></span>Auto 5m</button>
+      ${btn('sort','Sort '+(order===1?'↑':order===-1?'↓':'↕'),'','','Sort by response time: '+(order===1?'ascending':order===-1?'descending':'default'))}</div>
       <div class="list" id="list" tabindex="0" role="region" aria-label="${all?'All servers':'Favorite servers'}"></div>`;
     rows();
     if(search) $('find').oninput=e=>{phrase=e.target.value;rows();};
@@ -224,14 +277,14 @@
     }).join('') || `<div class="empty">${text?'No matching servers.':'No favorites yet. Choose a region or star a server.'}<br>${btn('all','View all servers')}</div>`;
   }
   function routes() {
-    $('page').innerHTML=heading('ROUTES',btn('add',icon('plus')+'Add route','','raised primary'))+
+    $('page').innerHTML=heading('Routes',btn('add',icon('plus')+'Add route','','raised primary'))+
       `<div class="list apps" id="list">${state.rules.map((r,i)=>{
         const suspended=state.mode==='Global'&&!['direct','reject'].includes(r.via);
         return btn('edit',`${icon(r.kind==='app'?'monitor':'global','cyan')}<span class="app details"><span class="clamp">${esc(r.match)}</span><small class="clamp dim">${kinds[r.kind]} ${esc(r.app)}</small></span>${icon('arrow','dim small')}<span class="target ${suspended?'dim':''}"><span class="clamp">${suspended?'Paused':esc(label(r.via))}</span></span>${icon('right','dim small')}`,i,'route');
       }).join('') || '<div class="empty">Route an app, a domain or an IP range. You can also create a rule from a recent connection in Activity.</div>'}</div>`;
   }
   function activity() {
-    $('page').innerHTML=heading('CONNECTIONS',btn('predict',icon('routes')+'Explain route','','raised primary'))+
+    $('page').innerHTML=heading('Activity',btn('predict',icon('routes')+'Explain route','','raised primary'))+
       `<div class="list" id="list">${(state.events||[]).map((e,i)=>btn('event',`${icon(e.failed?'lock':'activity',e.failed?'warn':'cyan')}<span class="details"><span class="clamp">${esc(e.host)}</span><small class="dim clamp">${esc(e.app||'Unknown app')} · ${esc(e.network.toUpperCase())}</small></span><span class="clamp ${e.failed?'warn':'cyan'}">${e.failed?(e.blocked?'Blocked':'Dial failed'):esc(outcome(e))}</span>${icon('right','small dim')}`,i,'route')).join('') || '<div class="empty">No connections yet. The last 32 routing decisions stay in memory. A successful dial does not guarantee that a site replied.</div>'}</div>`;
   }
   function render(keep=false) {
@@ -242,16 +295,28 @@
     $('loading').hidden=true;
     $('page').hidden=false;
     for(const id of ['status','modes','nav','strip']) $(id).hidden=!enabled();
+    const home=enabled() && page==='Home';
+    $('case').classList.toggle('home',home);
+    $('modes').hidden=!home;
     if(enabled()) {
       status();
-      ({Servers:servers,Routes:routes,Activity:activity,Settings:settings})[page]();
-      $('nav').innerHTML=sections.map(n=>`<button data-act="page" data-val="${n}" ${page===n?'aria-current="page"':''}>${icon(n.toLowerCase())}${n}</button>`).join('');
+      if(!home) ({Servers:servers,Routes:routes,Activity:activity,Settings:settings})[page]();
+      $('nav').innerHTML=pages.map(n=>`<button data-act="page" data-val="${n}" ${page===n?'aria-current="page"':''}>${icon(n.toLowerCase())}${n}</button>`).join('');
     } else settings();
-    if($('list')) $('list').scrollTop=top;
+    if($('list')) {
+      $('list').scrollTop=top;
+      $('list').tabIndex=0;
+    }
     if(focusFind && $('find')) {$('find').focus({preventScroll:true});$('find').setSelectionRange(...range);}
-    else if(keep && focus?.dataset.act) Array.from(document.querySelectorAll('#case [data-act]')).find(b=>b.dataset.act===focus.dataset.act && b.dataset.val===focus.dataset.val)?.focus({preventScroll:true});
+    else if(keep && (focus?.dataset.act==='event' || focus?.id==='list')) $('list')?.focus({preventScroll:true});
+    else if(keep) restoreFocus(focus);
   }
-  function navigate(dest) { finish(); page=dest; phrase=''; search=false; render(); }
+  function navigate(dest) {
+    finish(); page=dest; phrase=''; search=false; render();
+    const heading=document.querySelector('#status h1, #page h2');
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
+  }
   function showCoverage() {
     if(!state.mobile) {
       return modal('Set up an app',`<p>Start the proxy, then open the proxy settings <b>in the app you want to route</b>. Choose HTTP or SOCKS5.</p>
@@ -269,7 +334,8 @@
     if(!enabled()) return navigate('Settings');
     const pools=regionCodes().filter(code=>state.leaders[code]);
     const chosen=selected();
-    modal('Choose a server',`<p>Pick a region to follow its fastest working favorite after each test. Pingrunner won’t switch countries.</p>
+    modal('Choose a server',`${removedFavorite(chosen)?btn('star','Restore favorite · '+esc(displayName(chosen)),chosen.id,'raised primary'):''}
+      <p>Pick a region to follow its fastest working favorite after each test. Pingrunner won’t switch countries.</p>
       ${pools.length?`<div class="scroller">${pools.map(code=>{
         const s=server(state.leaders[code]);
         return btn('pool',`${flag(code)}<span class="details">${regions[code]} · Auto<small class="clamp dim">${esc(displayName(s))}</small></span><span class="good">${latency(s)}</span>`,code,'route');
@@ -280,7 +346,7 @@
   }
   async function preview(edit,title) {
     const {proposed:p,previewId,changes=[]}=await send('preview',{edit});
-    pendingPreview={id:previewId,revision};
+    pendingPreview={id:previewId,revision,selecting:edit.kind==='select'};
     const paused=p.mode==='Global' && p.rules.some(r=>!['direct','reject'].includes(r.via));
     const diff=changes.map(({host,before,after})=>`<div class="diff">${esc(host)} · ${esc(outcome(before))} → <b>${esc(outcome(after,p))}</b><br><small>${esc(before.reason)} → ${esc(after.reason)}</small></div>`).join('');
     const selecting=edit.kind==='select', automatic=selecting && edit.value.startsWith('region:');
@@ -345,7 +411,7 @@
     if(a==='close' && pendingStart) { finish(); return; }
     if(waiting) return;
     switch(a) {
-      case 'about': return modal('Using Pingrunner',`<p class="info mono">Version ${esc(state.version||'3.0.2')}</p><p>${state.mobile?'Start the Android VPN to route other apps.':'Start the proxy and set it up in each app you want to route.'}</p><p><b>Test &amp; start</b> checks an untested server before starting. To skip this check, open the default server menu. Tests use subscription data.</p>
+      case 'about': return modal('Using Pingrunner',`<p class="info mono">Version ${esc(state.version)}</p><p>${state.mobile?'Start the Android VPN to route other apps.':'Start the proxy and set it up in each app you want to route.'}</p><p><b>Test &amp; start</b> checks an untested server before starting. To skip this check, open the default server menu. Tests use subscription data.</p>
         <p><b>Test favorites</b> checks HTTPS response times, two servers at a time. Lower is faster. A failed server stays blocked until it passes.</p>
         <p>Tap the default server to follow the fastest favorite in a region, or select a row to keep one server. Auto 5m repeats tests while this window is visible${state.mobile?' on an unmetered network':''} and backs off after failures.</p>
         ${btn('coverage',state.mobile?'VPN and Tailscale':'Set up an app','','raised primary')}${btn('updateCheck','Check for updates','','raised')}${btn('close','Close')}`);
@@ -369,8 +435,9 @@
       case 'close': if(pendingPreview) {await send('cancel'); render(true);} finish(); return;
       case 'page': return navigate(v);
       case 'subscription':return navigate('Settings');
+      case 'replace':return modal('Replace profile?',`<p class="risk">Replacing the profile resets custom routes and Favorites.</p>${importButtons()}${btn('close','Cancel')}`);
       case 'file': case 'link': case 'verge': case 'refresh':
-        await send(a); all=!state.servers.some(s=>s.favorite);navigate('Servers');toast(a==='refresh'?'Profile refreshed.':`${state.servers.length} servers added. Test favorites to compare them.`);return;
+        await send(a); all=!state.servers.some(s=>s.favorite);navigate('Home');toast(a==='refresh'?'Profile refreshed.':`${state.servers.length} servers added. Compare favorites in Servers.`);return;
       case 'power':
         if(state.tailscale) return modal('Stop VPN?',`<p>Stopping ends subscription routing and Tailscale. Remote access to this phone will stop. To keep public routing, disconnect only Tailscale.</p>${buttons('stopBoth','Stop VPN')}`);
         if(!state.running && savedGroup()) {
@@ -406,7 +473,9 @@
       case 'pool':return preview({kind:'select',value:'region:'+v},regions[v]+' · Auto');
       case 'latency':case 'probe':
         if(pendingPreview) {await send('cancel');finish();}
-        await send('test',{edit:{value:a==='probe'?v:''}});break;
+        await send('test',{edit:{value:a==='probe'?v:''}});
+        if(a==='latency' && page!=='Servers') return navigate('Servers');
+        break;
       case 'auto':await send('auto');break;
       case 'mode':if(v===state.mode) return toast(modeText[v]);return preview({kind:'mode',value:v},'Switch to '+v);
       case 'add':return routeEditor();
@@ -414,8 +483,9 @@
       case 'remove':return preview({kind:'remove',index:+v},'Remove '+state.rules[v].match+'?');
       case 'undo':return preview({kind:'undo'},'Restore the previous settings?');
       case 'apply':
-        await send('apply',pendingPreview);
+        await send('apply',{id:pendingPreview.id,revision:pendingPreview.revision});
         if(!state.current.blocked) toast(state.running?'Applied to new connections.':'Settings updated.');
+        if(page==='Servers' && pendingPreview.selecting) return navigate('Home');
         break;
       case 'event':return explain(state.events[v],state.events[v],true);
       case 'predict':
