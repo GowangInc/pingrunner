@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -51,6 +52,14 @@ func dialer(protect protectFunc, public bool) *net.Dialer {
 	}}
 }
 
+// Installed only in builds with Android shade support.
+var tcpPing func(*net.TCPConn) int64
+
+type relaySample struct {
+	socket *net.TCPConn
+	ping   int64
+}
+
 type uplink struct {
 	address string
 	config  btls.Config
@@ -59,6 +68,7 @@ type uplink struct {
 	key     [56]byte
 	any     *anytls.Client
 	protect protectFunc
+	last    atomic.Pointer[relaySample]
 }
 
 func newUplink(t policy.Transport, protect protectFunc) (*uplink, error) {
@@ -106,6 +116,10 @@ func (u *uplink) open(ctx context.Context) (net.Conn, error) {
 			conn.Close()
 			return nil, errDenied
 		}
+	}
+	if u.protect != nil && tcpPing != nil {
+		tcp := raw.(*net.TCPConn)
+		u.last.Store(&relaySample{tcp, tcpPing(tcp)})
 	}
 	return conn, nil
 }

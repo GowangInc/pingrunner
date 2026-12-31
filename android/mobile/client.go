@@ -26,6 +26,8 @@ func (c *Client) Start(platform libbox.PlatformInterface) string {
 
 func (c *Client) Stop() string { return c.core.Request(`{"version":1,"op":"stop"}`) }
 
+func (c *Client) Shade() string { return c.core.Shade() }
+
 // Only native actions can use these bindings. No identity or login link is
 // serialized into the request/reply channel shared with the popup.
 type NodeVault interface {

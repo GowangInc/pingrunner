@@ -131,7 +131,7 @@ public final class MainActivity extends Activity {
         try {
             switch (op) {
                 case "state": case "preview": case "apply": case "cancel": case "explain":
-                case "test": case "auto": case "refresh":
+                case "test": case "auto": case "appearance": case "refresh":
                     Host.request(getApplicationContext(), request, null, null, this::reply);
                     break;
                 case "file":
@@ -242,6 +242,11 @@ public final class MainActivity extends Activity {
         } else if (code == VPN && starting) {
             if (result != RESULT_OK) cancel(); else checkVpn(true);
         }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        EngineService.notificationSettingsChanged();
     }
 
     @Override public void onBackPressed() {

@@ -14,6 +14,10 @@ On a disposable guest, import a test profile. Verify that Home shows the saved s
 
 Tap **Connect** before any test. With no prior VPN consent, expect only Android’s VPN dialog. Cancel and verify the VPN stays off. On an authorized guest, approve once, stop and reconnect. No tests or extra dialogs should appear. Stop and use the separate **Test** button on an unreachable server. Check that the failed server is blocked and **Servers** counts only that test.
 
+With VPN notifications enabled, connect without a test. Check that the shade shows the default server and no invented ping. Transfer data through a controlled relay in both directions. Verify a measured ping, nonzero rates and then zero rates at idle. Expand for mode and uptime. With the screen off or notifications blocked, check that notification posts stop and the tunnel still passes data. Wake or unblock and confirm the rates resume without a spike. Stop from the notification and reconnect: no old ping or byte spike should carry over.
+
+While connected, switch **Settings → Appearance** from **Belter** to **Original**. Verify that the crack disappears, the server and mode stay selected, and the VPN stays up. Stop, restart the app and verify Original is still selected. Switch back to Belter.
+
 ## In-app upgrade
 
 Use two increasing versions with the same test signer on a disposable guest. Save a server and nondefault mode. With the VPN off, check for updates, tap **Download and install**, allow installs from Pingrunner if authorized and return. Cancel Android’s update prompt once and verify the old version remains. Repeat and confirm **Update**. Tap **Open** in Android’s installer. Verify that the new version returns to Home with the same server and mode, VPN off. For a failed download, check that the browser option opens only the official GitHub APK URL on request.

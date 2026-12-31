@@ -29,6 +29,7 @@ type snapshot struct {
 	Link    string             `json:"link,omitempty"`
 	Expires int64              `json:"expires,omitempty"`
 	Prefs   policy.Preferences `json:"preferences"`
+	Classic bool               `json:"classic,omitempty"`
 }
 
 func validLink(link string) bool {
@@ -224,6 +225,9 @@ func (c *Client) install(s snapshot, op string) error {
 	c.failures = 0
 	c.nextTest = time.Time{}
 	s.Version = 1
+	if op != "restore" {
+		s.Classic = c.saved.Classic
+	}
 	c.saved, c.profile, c.pool = s, &p, nodes
 	c.session = policy.Session{Active: plan, Generation: c.session.Generation + 1}
 	if old != nil {

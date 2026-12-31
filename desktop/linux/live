@@ -25,7 +25,7 @@ from gi.repository import Gdk, GLib, Gtk, WebKit2
 
 ASSETS = Path(__file__).resolve().parent
 PAGE = (ASSETS / 'Pingrunner.html').as_uri()
-OPS = {'state', 'preview', 'apply', 'cancel', 'explain', 'test', 'auto', 'start', 'stop', 'refresh', 'file', 'link', 'verge', 'updateCheck', 'updateDownload'}
+OPS = {'state', 'preview', 'apply', 'cancel', 'explain', 'test', 'auto', 'appearance', 'start', 'stop', 'refresh', 'file', 'link', 'verge', 'updateCheck', 'updateDownload'}
 MAX_REQUEST = 16 * 1024
 MAX_SNAPSHOT = 5 * 1024 * 1024 - 128
 MAX_REPLY = 6 * 1024 * 1024

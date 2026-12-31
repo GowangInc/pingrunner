@@ -7,7 +7,7 @@ private typealias Object = [String: Any]
 private let maxFile = 2 * 1024 * 1024
 private let maxReply = 6 * 1024 * 1024
 private let maxSnapshot = 5 * 1024 * 1024 - 128
-private let operations: Set<String> = ["state", "preview", "apply", "cancel", "explain", "test", "auto", "start", "stop", "refresh", "file", "link", "verge", "updateCheck", "updateDownload"]
+private let operations: Set<String> = ["state", "preview", "apply", "cancel", "explain", "test", "auto", "appearance", "start", "stop", "refresh", "file", "link", "verge", "updateCheck", "updateDownload"]
 private enum Failure: Error { case invalid, storage, restore, transport }
 
 private func json(_ value: Any) throws -> String {

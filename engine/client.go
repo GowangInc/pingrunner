@@ -33,6 +33,7 @@ type Client struct {
 	pool            *pool
 	protect         protectFunc
 	running         io.Closer
+	totals          *traffic
 	peers           peerLink
 	peerStatus      string
 	incoming        uint16
@@ -86,6 +87,7 @@ type view struct {
 	Current     policy.Decision   `json:"current"`
 	RuleCount   int               `json:"ruleCount"`
 	Auto        bool              `json:"auto"`
+	Classic     bool              `json:"classic"`
 	Testing     bool              `json:"testing"`
 	Finished    int               `json:"finished"`
 	Total       int               `json:"total"`
@@ -118,6 +120,7 @@ func (c *Client) display(p policy.Plan) *view {
 	v := &view{Version: AppVersion, Preferences: p.Preferences, Mobile: c.mobile, Running: c.running != nil, Persistent: c.mobile || c.vault != nil, Refreshable: c.saved.Link != "", Expires: c.saved.Expires, Expired: c.expired(), Port: Port, Started: c.started, Undo: c.session.CanUndo(),
 		Servers: make([]displayServer, 0, len(p.Servers)), Leaders: make(map[string]string), RuleCount: len(p.Provider), Auto: c.auto, Testing: c.testCancel != nil, Finished: c.finished, Total: c.total, LastTest: c.lastTest, Events: c.events, Sequence: c.sequence}
 	v.Tailscale, v.Incoming = c.peerStatus, c.incoming
+	v.Classic = c.saved.Classic
 	if v.Rules == nil {
 		v.Rules = []policy.Rule{}
 	}
@@ -204,6 +207,9 @@ func (c *Client) command(q request) (response, error) {
 	switch q.Op {
 	case "test":
 		return r, c.beginTest(q.Edit.Value)
+	case "appearance":
+		c.saved.Classic = !c.saved.Classic
+		r.Save = c.save()
 	case "auto":
 		c.auto = !c.auto
 		c.nextTest = time.Time{}
@@ -278,6 +284,7 @@ func (c *Client) start(ctx context.Context, protect protectFunc) error {
 			c.mu.Unlock()
 			return err
 		}
+		c.totals = new(traffic)
 	}
 	c.mu.Unlock()
 	instance, err := c.openEngine(ctx, Port)

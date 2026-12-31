@@ -4,15 +4,76 @@ package engine
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net"
 	"net/netip"
 	"testing"
 	"time"
 
+	M "github.com/sagernet/sing/common/metadata"
 	"github.com/sagernet/tailscale/ipn"
 	"github.com/sagernet/tailscale/tailcfg"
 	"github.com/sagernet/tailscale/types/key"
 )
+
+func TestShade(t *testing.T) {
+	c := New(true)
+	defer c.Close()
+	text, _ := fixture()
+	if err := c.install(snapshot{Profile: []byte(text)}, "file"); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:9366")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.running, c.totals = ln, new(traffic)
+	r := router{client: c, totals: c.totals}
+	conn, err := r.DialContext(context.Background(), "tcp", M.ParseSocksaddr(ln.Addr().String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	peer, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	if _, err = conn.Write([]byte("up")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = peer.Write([]byte("down")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = io.ReadFull(conn, make([]byte, 4)); err != nil {
+		t.Fatal(err)
+	}
+	sample := func() shadeSample {
+		t.Helper()
+		var s shadeSample
+		if err := json.Unmarshal([]byte(c.Shade()), &s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if s := sample(); s.Up != 2 || s.Down != 4 || s.Ping != 0 || s.Name != "US East" {
+		t.Fatalf("unexpected transfer: %+v", s)
+	}
+	tcp := peer.(*net.TCPConn)
+	p := &c.session.Active
+	c.pool.nodes[p.Servers[0].ID].last.Store(&relaySample{tcp, tcpPing(tcp)})
+	peer.Close()
+	if sample().Ping <= 0 {
+		t.Fatal("lost the sample for a short-lived connection")
+	}
+	p.Selection = "region:HK"
+	if s := sample(); s.Ping != 0 || s.Name != "HK Bay" {
+		t.Fatal("previous server's ping followed a region change")
+	}
+}
 
 func TestPeerSelection(t *testing.T) {
 	ip := netip.AddrFrom4([4]byte{100, 64, 1, 2})

@@ -4,8 +4,10 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -31,13 +33,12 @@ public final class EngineService extends VpnService {
     private ParcelFileDescriptor tun;
     private Platform platform;
     private final android.os.Handler shade = new android.os.Handler(android.os.Looper.getMainLooper());
-    // The engine resolves names and tests on its own schedule; this only mirrors what the app shows.
-    private final Runnable shadeTick = new Runnable() {
-        @Override public void run() {
-            if (live != EngineService.this || stopping) return;
-            refreshShade();
-            shade.postDelayed(this, SHADE_INTERVAL_MS);
-        }
+    private long sampledAt, lastDown, lastUp;
+    private String lastTitle, lastDetail;
+    private Client shadeClient;
+    private Runnable shadeTick;
+    private final BroadcastReceiver visibility = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { updateShadeVisibility(); }
     };
 
     // Called only on the main thread; another app’s VPN need not be stopped for an update.
@@ -68,7 +69,9 @@ public final class EngineService extends VpnService {
         } catch (Exception unavailable) { return false; }
     }
 
-    private static final long SHADE_INTERVAL_MS = 5000;
+    static void notificationSettingsChanged() {
+        if (live != null) live.updateShadeVisibility();
+    }
     static void launch(Context app, Consumer<String> receiver) {
         if (live != null || pending != null) {
             receiver.accept(Host.error("A VPN session is already active or changing. Check its status."));
@@ -124,74 +127,86 @@ public final class EngineService extends VpnService {
         return START_NOT_STICKY;
     }
 
-    // Keeps the shade useful without opening the app: which server, which mode, how long.
-    // Requests use the exact engine contract: version 1, known fields only.
-    private static final String STATE_REQUEST = "{\"version\":1,\"op\":\"state\"}";
-
-    private void refreshShade() {
-        try {
-            Host.request(this, new JSONObject(STATE_REQUEST), null, null, reply -> {
-                if (stopping) return;
-                try {
-                    JSONObject state = new JSONObject(reply).getJSONObject("state");
-                    if (!state.getBoolean("running")) return;
-                    showShade(shadeDetail(state));
-                } catch (org.json.JSONException stale) { /* The session ended between polls; the next tick is the arbiter. */ }
-            });
-        } catch (org.json.JSONException never) { return; }
+    private void watchShade(Client current) {
+        if (stopping || live != this) return;
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED);
+        filter.addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(visibility, filter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(visibility, filter);
+        shadeClient = current;
+        updateShadeVisibility();
     }
 
-    private String shadeDetail(JSONObject state) {
-        if (state.optBoolean("expired")) return "Subscription expired · renew in Pingrunner";
-        JSONObject current = state.optJSONObject("current");
-        if (current != null && current.optBoolean("blocked")) return "Blocked · " + current.optString("reason");
-        String name = serverName(state, current == null ? "" : current.optString("server"));
-        if (name.isEmpty()) name = pickSelection(state);
-        String testing = state.optBoolean("testing") ? "Testing " + state.optInt("finished") + "/" + state.optInt("total") + " · " : "";
-        return testing + (name.isEmpty() ? "Default server" : name) + " · " + state.optString("mode") + " · " + uptime(state.optLong("started"));
-    }
-
-    // current.server is a node ID; the human-readable name lives in the servers list.
-    private static String serverName(JSONObject state, String id) {
-        if (id.isEmpty()) return "";
-        org.json.JSONArray servers = state.optJSONArray("servers");
-        if (servers != null) for (int i = 0; i < servers.length(); i++) {
-            JSONObject s = servers.optJSONObject(i);
-            if (s != null && id.equals(s.optString("id"))) return s.optString("name");
+    private void updateShadeVisibility() {
+        if (stopping || shadeClient == null) return;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        boolean visible = getSystemService(android.os.PowerManager.class).isInteractive()
+            && manager.areNotificationsEnabled()
+            && manager.getNotificationChannel("vpn").getImportance() != NotificationManager.IMPORTANCE_NONE;
+        if (visible == (shadeTick != null)) return;
+        if (!visible) {
+            shade.removeCallbacks(shadeTick);
+            shadeTick = null;
+            return;
         }
-        return "";
+        sampledAt = 0;
+        lastDetail = null;
+        Client current = shadeClient;
+        shadeTick = new Runnable() {
+            @Override public void run() {
+                Host.queue.execute(() -> {
+                    if (stopping) return;
+                    String sample = current.shade();
+                    shade.post(() -> {
+                        // A sample queued before sleep or Stop must not restart the loop.
+                        if (stopping || shadeTick != this || sample.isEmpty()) return;
+                        try {
+                            boolean active = showShade(new JSONObject(sample));
+                            shade.postDelayed(this, active ? 2000 : 5000);
+                        } catch (org.json.JSONException invalid) { return; }
+                    });
+                });
+            }
+        };
+        shade.post(shadeTick);
     }
 
-    private static String pickSelection(JSONObject state) {
-        String selection = state.optString("selection");
-        if (selection.startsWith("server:") || selection.startsWith("fav:")) {
-            String name = serverName(state, selection.substring(selection.indexOf(':') + 1));
-            if (!name.isEmpty()) return name;
-        }
-        if (selection.startsWith("region:")) {
-            String region = selection.substring("region:".length());
-            JSONObject leaders = state.optJSONObject("leaders");
-            String winner = leaders == null ? "" : serverName(state, leaders.optString(region));
-            if (!winner.isEmpty()) return winner + " · fastest in " + region;
-            if (!region.isEmpty()) return region + " · fastest favorite";
-        }
-        return "Default server";
+    private static String rate(long bytes, long elapsed) {
+        if (elapsed <= 0 || bytes < 0) return "—";
+        double speed = bytes * 1000.0 / elapsed;
+        if (speed < 1000) return Math.round(speed) + " B/s";
+        if (speed < 1000000) return Math.round(speed / 1000) + " kB/s";
+        return String.format(java.util.Locale.ROOT, "%.1f MB/s", speed / 1000000);
     }
 
-    private static String uptime(long started) {
-        if (started <= 0) return "just now";
-        long seconds = Math.max(0, System.currentTimeMillis() / 1000 - started);
-        return String.format("%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
-    }
-
-    private void showShade(String detail) {
+    private boolean showShade(JSONObject state) throws org.json.JSONException {
+        long now = android.os.SystemClock.elapsedRealtime();
+        long elapsed = sampledAt == 0 ? 0 : now - sampledAt;
+        long down = state.getLong("down"), up = state.getLong("up");
+        long ping = state.getLong("ping");
+        String metrics = "Ping " + (ping > 0 ? ping + " ms" : "—")
+            + "  ↓ " + rate(down - lastDown, elapsed) + "  ↑ " + rate(up - lastUp, elapsed);
+        boolean active = elapsed == 0 || down != lastDown || up != lastUp || state.has("testing");
+        sampledAt = now;
+        lastDown = down;
+        lastUp = up;
+        String title = state.getString("name");
+        String detail = metrics + "\n" + state.getString("mode");
+        if (state.has("testing")) detail += " · " + state.getString("testing");
+        if (title.equals(lastTitle) && detail.equals(lastDetail)) return active;
+        lastTitle = title;
+        lastDetail = detail;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, EngineService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder shade = new Notification.Builder(this, "vpn").setSmallIcon(getApplicationInfo().icon)
-            .setContentTitle("Pingrunner VPN").setContentText(detail).setStyle(new Notification.BigTextStyle().bigText(detail))
+            .setContentTitle(title).setContentText(metrics).setStyle(new Notification.BigTextStyle().bigText(detail))
+            .setWhen(state.getLong("started") * 1000).setUsesChronometer(true).setShowWhen(true)
             .setContentIntent(open).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "Stop", stop).build())
             .setOngoing(true).setOnlyAlertOnce(true);
         getSystemService(NotificationManager.class).notify(1, shade.build());
+        return active;
     }
 
     private boolean canEstablish() {
@@ -210,7 +225,7 @@ public final class EngineService extends VpnService {
                 reply = Host.publish(response);
                 if (!stopping && response.optString("error").isEmpty() && response.getJSONObject("state").getBoolean("running")) {
                     Host.reply(receiver, reply);
-                    shade.post(shadeTick);
+                    shade.post(() -> watchShade(current));
                     return;
                 }
                 if (stopping) reply = Host.error("VPN start cancelled.");
@@ -246,6 +261,11 @@ public final class EngineService extends VpnService {
     private void shutdown(Consumer<String> receiver) {
         if (stopping) return;
         stopping = true;
+        if (shadeClient != null) {
+            unregisterReceiver(visibility);
+            shadeClient = null;
+        }
+        shade.removeCallbacksAndMessages(null);
         Host.queue.execute(() -> {
             String result = Host.stop(this);
             Host.main.post(() -> {
@@ -257,7 +277,6 @@ public final class EngineService extends VpnService {
 
     private void finishSession() {
         stopping = true;
-        shade.removeCallbacksAndMessages(null);
         closeTunnel();
         if (platform != null) platform.closeDefaultInterfaceMonitor(null);
         if (live == this) {

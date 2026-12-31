@@ -21,9 +21,14 @@
     track.classList.toggle('paused',paused);
     track.setAttribute('aria-label',paused?'Play Pingrunner banner':'Pause Pingrunner banner');
   }
+  let manualMotion=false;
   pauseBanner(reduced.matches);
-  reduced.onchange=e=>pauseBanner(e.matches);
-  track.onclick=()=>pauseBanner(!track.classList.contains('paused'));
+  reduced.onchange=e=>{manualMotion=false;pauseBanner(e.matches);};
+  track.onclick=()=>{manualMotion=true;pauseBanner(!track.classList.contains('paused'));};
+  // On Android, let the GPU rest after two laps unless the user chose continuous motion.
+  runner.onanimationiteration=e=>{
+    if(!desktop && !manualMotion && e.elapsedTime>=12) pauseBanner(true);
+  };
   $('about').textContent='Help';
   $('modes').after($('strip'));
   $('strip').setAttribute('role','status');
@@ -123,12 +128,18 @@
   }
   function boot(channel) {
     host=channel;
-    poll().catch(report);
-    document.addEventListener('visibilitychange',()=>{
-      if(!document.hidden) poll().catch(report);
-    });
+    let timer;
+    function visibility() {
+      clearInterval(timer);
+      if(!desktop && !manualMotion) pauseBanner(document.hidden || reduced.matches);
+      if(document.hidden) return;
+      clock();
+      poll().catch(report);
+      timer=setInterval(()=>{clock(); if(state) poll().catch(report);},1500);
+    }
+    visibility();
+    document.addEventListener('visibilitychange',visibility);
     window.addEventListener('resize',()=>document.body.classList.toggle('phone',state?.mobile||innerWidth<500));
-    setInterval(()=>{clock(); if(state) poll().catch(report);},1500);
   }
   function clock() {
     if(!$('time') || !state?.started) return;
@@ -199,7 +210,12 @@
     const expiry=state.expires?'Expires '+new Date(state.expires*1000).toLocaleDateString():'No expiry supplied';
     const first=!enabled();
     const profile=first?`<div class="empty">Choose one way to add your servers. The ${service()} stays off until you start it.</div>${importButtons()}`:
-      `<h3>Profile</h3>
+      `<div class="appearance" role="group" aria-label="Appearance">
+        <h3>Appearance</h3>
+        <button data-act="appearance" data-val="original" aria-pressed="${state.classic}">Original</button>
+        <button data-act="appearance" data-val="belter" aria-pressed="${!state.classic}">Belter</button>
+      </div>
+      <h3>Profile</h3>
       ${buttonRow('refresh',state.refreshable?'Refresh subscription':'Local file',state.refreshable?expiry:'Replace the file to update these servers','activity',!state.refreshable)}
       ${buttonRow('replace','Replace profile',state.running?'Stop before replacing this profile':'Import another subscription or file','servers',state.running)}
       ${buttonRow('regions','Favorite regions',regionCodes().filter(c=>state.regions[c]).join(' · ') || 'Individual stars only','star')}
@@ -277,6 +293,7 @@
     const focus=document.activeElement, focusFind=focus?.id==='find';
     const range=focusFind?[focus.selectionStart,focus.selectionEnd]:null;
     document.body.classList.toggle('phone',state.mobile||innerWidth<500);
+    document.body.classList.toggle('belter',!state.classic);
     $('loading').hidden=true;
     $('page').hidden=false;
     for(const id of ['status','modes','nav','strip']) $(id).hidden=!enabled();
@@ -483,6 +500,10 @@
         if(pendingPreview) {await send('cancel');finish();}
         await send('test',{edit:{value:a==='probe'?v:''}});
         if(a==='latency' && page!=='Servers') return navigate('Servers');
+        break;
+      case 'appearance':
+        if(state.classic===(v==='original')) return;
+        await send(a);
         break;
       case 'auto':await send('auto');break;
       case 'mode':if(v===state.mode) return toast(modeText[v]);return preview({kind:'mode',value:v},'Switch to '+v);

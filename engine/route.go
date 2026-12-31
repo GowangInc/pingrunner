@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	box "github.com/sagernet/sing-box"
@@ -20,6 +21,7 @@ import (
 	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/bufio"
 	"github.com/sagernet/sing/common/json"
 	M "github.com/sagernet/sing/common/metadata"
 	"github.com/sagernet/sing/service"
@@ -65,9 +67,14 @@ const mobileConfig = `{
   {"network":"udp","action":"route","outbound":"policy","udp_connect":true}],"final":"policy"}
 }`
 
+type traffic struct {
+	down, up atomic.Int64
+}
+
 type router struct {
 	outbound.Adapter
 	client *Client
+	totals *traffic
 }
 
 // Only the native Android service can attach a peer transport. It never
@@ -94,7 +101,7 @@ func (c *Client) openEngine(ctx context.Context, port int) (io.Closer, error) {
 	}
 	registry := service.FromContext[adapter.OutboundRegistry](ctx).(*outbound.Registry)
 	outbound.Register[struct{}](registry, "pingrunner", func(_ context.Context, _ adapter.Router, _ log.ContextLogger, tag string, _ struct{}) (adapter.Outbound, error) {
-		return &router{outbound.NewAdapter("pingrunner", tag, []string{"tcp", "udp"}, nil), c}, nil
+		return &router{outbound.NewAdapter("pingrunner", tag, []string{"tcp", "udp"}, nil), c, c.totals}, nil
 	})
 	config := mobileConfig
 	if !c.mobile {
@@ -171,7 +178,13 @@ func (r *router) DialContext(ctx context.Context, network string, dst M.Socksadd
 		}
 		return resolved
 	}, func(addr netip.Addr) bool { return country().Contains(addr) })
-	defer func() { c.observe(event{f, d, network, err != nil, time.Now().Unix()}) }()
+	defer func() {
+		c.observe(event{f, d, network, err != nil, time.Now().Unix()})
+		// Count app payload once, outside relay framing and internal probes.
+		if err == nil && r.totals != nil {
+			conn = bufio.NewInt64CounterConn(conn, []*atomic.Int64{&r.totals.down}, []*atomic.Int64{&r.totals.up})
+		}
+	}()
 	if d.Blocked {
 		return nil, errDenied
 	}

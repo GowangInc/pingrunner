@@ -73,6 +73,10 @@ func TestPrivateSnapshot(t *testing.T) {
 		t.Fatal("preview mutated routing")
 	}
 	r = invoke(t, c, request{Op: "apply", Revision: p.Revision, ID: p.PreviewID}, true)
+	style := invoke(t, c, request{Op: "appearance"}, true)
+	if !style.State.Classic || style.Revision != r.Revision || style.State.Current != r.State.Current {
+		t.Fatal("appearance switch failed or changed routing")
+	}
 	sealed, err := base64.StdEncoding.DecodeString(r.Save)
 	if err != nil || len(sealed) == 0 {
 		t.Fatal("missing snapshot")
@@ -88,14 +92,20 @@ func TestPrivateSnapshot(t *testing.T) {
 	invoke(t, d, unlock, true)
 	sealed[len(sealed)-1] ^= 1
 	invoke(t, d, request{Op: "restore", Payload: base64.StdEncoding.EncodeToString(sealed)}, false)
-	restored := invoke(t, d, request{Op: "restore", Payload: r.Save}, true)
-	if restored.State.Running || restored.State.Mode != policy.Smart || restored.State.Selection != r.State.Selection || restored.State.LastTest != 0 {
+	restored := invoke(t, d, request{Op: "restore", Payload: style.Save}, true)
+	if !restored.State.Classic || restored.State.Running || restored.State.Mode != policy.Smart || restored.State.Selection != r.State.Selection || restored.State.LastTest != 0 {
 		t.Fatal("restart lost preferences or resumed stale state")
 	}
 	lookups := 0
 	decide := d.session.Active.Decide(policy.Flow{Host: "site.example"}, func(string) netip.Addr { lookups++; return netip.MustParseAddr("192.0.2.20") }, func(a netip.Addr) bool { return country().Contains(a) })
 	if lookups != 1 || decide.Server != r.State.Servers[0].ID {
 		t.Fatal("later GEOIP lookup changed an earlier no-resolve decision")
+	}
+	if !invoke(t, d, request{Op: "file", Payload: base64.StdEncoding.EncodeToString([]byte(text))}, true).State.Classic {
+		t.Fatal("profile replacement lost appearance")
+	}
+	if invoke(t, d, request{Op: "appearance"}, true).State.Classic {
+		t.Fatal("could not return to Belter")
 	}
 }
 

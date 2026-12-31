@@ -27,6 +27,7 @@ policy/preview_test.go
 engine/client.go
 engine/profile.go
 engine/route.go
+engine/shade_linux.go
 engine/mesh.go
 engine/incoming.go
 engine/mesh_test.go
@@ -79,6 +80,7 @@ ui/screenshots/desktop-v2.png
 ui/screenshots/android-v2.png
 ui/screenshots/android-v3.png
 ui/screenshots/android-home.png
+ui/screenshots/android-original.png
 ui/screenshots/android-settings.png
 android/demo/AndroidManifest.xml
 android/demo/MainActivity.java
