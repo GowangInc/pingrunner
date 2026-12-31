@@ -125,40 +125,56 @@ public final class EngineService extends VpnService {
     }
 
     // Keeps the shade useful without opening the app: which server, which mode, how long.
+    // Requests use the exact engine contract: version 1, known fields only.
+    private static final String STATE_REQUEST = "{\"version\":1,\"op\":\"state\"}";
+
     private void refreshShade() {
-        JSONObject request = new JSONObject();
         try {
-            request.put("op", "state").put("mobile", true).put("unmetered", false);
+            Host.request(this, new JSONObject(STATE_REQUEST), null, null, reply -> {
+                if (stopping) return;
+                try {
+                    JSONObject state = new JSONObject(reply).getJSONObject("state");
+                    if (!state.getBoolean("running")) return;
+                    showShade(shadeDetail(state));
+                } catch (org.json.JSONException stale) { /* The session ended between polls; the next tick is the arbiter. */ }
+            });
         } catch (org.json.JSONException never) { return; }
-        Host.request(this, request, null, null, reply -> {
-            if (stopping) return;
-            try {
-                JSONObject state = new JSONObject(reply).getJSONObject("state");
-                if (!state.getBoolean("running")) return;
-                showShade(shadeDetail(state));
-            } catch (org.json.JSONException stale) { /* The session ended between polls; the next tick is the arbiter. */ }
-        });
     }
 
     private String shadeDetail(JSONObject state) {
+        if (state.optBoolean("expired")) return "Subscription expired · renew in Pingrunner";
         JSONObject current = state.optJSONObject("current");
-        String server = current == null ? "" : current.optString("server");
-        if (server.isEmpty() || current != null && current.optBoolean("blocked")) server = pickSelection(state);
+        if (current != null && current.optBoolean("blocked")) return "Blocked · " + current.optString("reason");
+        String name = serverName(state, current == null ? "" : current.optString("server"));
+        if (name.isEmpty()) name = pickSelection(state);
         String testing = state.optBoolean("testing") ? "Testing " + state.optInt("finished") + "/" + state.optInt("total") + " · " : "";
-        return testing + server + " · " + state.optString("mode") + " · " + uptime(state.optLong("started"));
+        return testing + (name.isEmpty() ? "Default server" : name) + " · " + state.optString("mode") + " · " + uptime(state.optLong("started"));
+    }
+
+    // current.server is a node ID; the human-readable name lives in the servers list.
+    private static String serverName(JSONObject state, String id) {
+        if (id.isEmpty()) return "";
+        org.json.JSONArray servers = state.optJSONArray("servers");
+        if (servers != null) for (int i = 0; i < servers.length(); i++) {
+            JSONObject s = servers.optJSONObject(i);
+            if (s != null && id.equals(s.optString("id"))) return s.optString("name");
+        }
+        return "";
     }
 
     private static String pickSelection(JSONObject state) {
         String selection = state.optString("selection");
         if (selection.startsWith("server:") || selection.startsWith("fav:")) {
-            String id = selection.substring(selection.indexOf(':') + 1);
-            org.json.JSONArray servers = state.optJSONArray("servers");
-            if (servers != null) for (int i = 0; i < servers.length(); i++) {
-                JSONObject s = servers.optJSONObject(i);
-                if (s != null && id.equals(s.optString("id")) && s.optBoolean("favorite", true)) return s.optString("name");
-            }
+            String name = serverName(state, selection.substring(selection.indexOf(':') + 1));
+            if (!name.isEmpty()) return name;
         }
-        if (selection.startsWith("region:")) return selection.substring("region:".length()) + " · fastest favorite";
+        if (selection.startsWith("region:")) {
+            String region = selection.substring("region:".length());
+            JSONObject leaders = state.optJSONObject("leaders");
+            String winner = leaders == null ? "" : serverName(state, leaders.optString(region));
+            if (!winner.isEmpty()) return winner + " · fastest in " + region;
+            if (!region.isEmpty()) return region + " · fastest favorite";
+        }
         return "Default server";
     }
 
