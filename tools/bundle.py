@@ -28,8 +28,7 @@ else:
     script = runtime.read_text() + '\n' + controls + (ui/'app.js').read_text().replace('PLANNER_DATA',encode(planner.read_bytes()))
     source = source.replace('<title>Pingrunner</title>', '<title>Pingrunner · Offline Demo</title>').replace('>ABOUT</button>', '>OFFLINE DEMO</button>').replace('aria-label="Network status"', 'aria-label="Simulated network status"').replace('Starting Pingrunner…', 'Starting the offline route planner…')
 assert '</script' not in script.lower()
-banner = 'icon.png' if len(sys.argv) == 2 else 'banner.png'
-for marker, value in {'SCRIPT_HASH':digest(script), 'STYLE_HASH':digest(style), 'ICON_DATA':encode((ui/'icon.png').read_bytes()), 'BANNER_DATA':encode((ui/banner).read_bytes()), 'STYLE_DATA':style, 'SCRIPT_DATA':script}.items():
+for marker, value in {'SCRIPT_HASH':digest(script), 'STYLE_HASH':digest(style), 'ICON_DATA':encode((ui/'icon.png').read_bytes()), 'BANNER_DATA':encode((ui/'banner.png').read_bytes()), 'STYLE_DATA':style, 'SCRIPT_DATA':script}.items():
     assert source.count(marker) == 1, marker
     source = source.replace(marker,value)
 dest.parent.mkdir(exist_ok=True,parents=True)

@@ -16,7 +16,7 @@ Tap **Connect** before any test. With no prior VPN consent, expect only Android�
 
 With VPN notifications enabled, connect without a test. Check that the shade shows the default server and no invented ping. Transfer data through a controlled relay in both directions. Verify a measured ping, nonzero rates and then zero rates at idle. Expand for mode and uptime. With the screen off or notifications blocked, check that notification posts stop and the tunnel still passes data. Wake or unblock and confirm the rates resume without a spike. Stop from the notification and reconnect: no old ping or byte spike should carry over.
 
-While connected, switch **Settings → Appearance** from **Belter** to **Original**. Verify that the crack disappears, the server and mode stay selected, and the VPN stays up. Stop, restart the app and verify Original is still selected. Switch back to Belter.
+While connected, switch **Settings → Appearance** from **Belter** to **Original**. Press Back. Verify that **Servers** shows the purple dashboard with full artwork, power button, selected server, modes and Favorites together. Check that the VPN stays up, **All** and search work, and Back from Routes returns to Servers. Stop, restart the app and verify that it opens on the same dashboard. Switch back to Belter and verify that Back returns to the separate Home dial.
 
 ## In-app upgrade
 

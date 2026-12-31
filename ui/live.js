@@ -6,7 +6,11 @@
   let all = false, search = false, phrase = '', returnFocus, toastTimer, pendingPreview;
   document.body.classList.add('live');
   const header=document.querySelector('.titlebar');
-  const badge=document.querySelector('.banner');
+  const artwork=document.querySelector('.banner');
+  artwork.hidden=true;
+  const badge=new Image();
+  badge.src=document.querySelector('link[rel=icon]').href;
+  badge.className='banner';
   const track=document.createElement('button');
   const runner=header.querySelector('b');
   track.className='runway';
@@ -14,8 +18,7 @@
   badge.alt='';
   runner.append(badge);
   track.append(runner);
-  header.querySelector('.chev').replaceWith(track);
-  header.querySelector('.groove').remove();
+  header.querySelector('.chev').after(track);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   function pauseBanner(paused) {
     track.classList.toggle('paused',paused);
@@ -30,10 +33,10 @@
     if(!desktop && !manualMotion && e.elapsedTime>=12) pauseBanner(true);
   };
   $('about').textContent='Help';
-  $('modes').after($('strip'));
   $('strip').setAttribute('role','status');
   const server = (id, view=state) => id && view.servers.find(s=>s.id===id);
   const enabled = () => state.servers.length > 0;
+  const dashboard = () => state.classic && page==='Servers' && enabled();
   const regionCodes = () => Object.keys(regions).filter(code=>state.servers.some(s=>s.region===code));
   const buttonRow = (action, title, hint, symbol, off=false) => `<button class="route" data-act="${action}" ${off?'disabled':''}>${icon(symbol,'cyan')}<span class="details">${esc(title)}<small class="dim">${esc(hint)}</small></span>${icon('right','small dim')}</button>`;
   const buttons = (action,text,value='') => `<div class="buttons">${btn('close','Cancel')}${btn(action,text,value,'raised primary')}</div>`;
@@ -123,7 +126,7 @@
     if(!old || before!==revision || old.running!==state.running || old.tailscale!==state.tailscale || old.incoming!==state.incoming || old.expired!==state.expired || old.auto!==state.auto || old.testing!==state.testing || old.finished!==state.finished) render(true);
     else if(old.sequence!==state.sequence) {
       if(page==='Activity') render(true);
-      else if(page==='Home') notices();
+      else if(page==='Home' || dashboard()) notices();
     }
   }
   function boot(channel) {
@@ -158,7 +161,7 @@
     const tone=state.expired||blocked?'warn':active?'good':'';
     const indicator=`<span class="lamp"></span>${title}${active?'<small id="time" class="mono dim"></small>':''}`;
     notices();
-    if(page!=='Home') {
+    if(page!=='Home' && !dashboard()) {
       $('status').innerHTML=btn('page',`${indicator}<span class="grow clamp">${esc(selection)}</span>${icon('right','small')}`,'Home','return-home '+tone);
       clock();
       return;
@@ -168,7 +171,22 @@
     const canProbe=chosen?.verified && !state.expired && !state.testing;
     const tested=chosen && !chosen.online?'warn':chosen?.delay?'good':'cyan';
     const probeLabel=chosen?.delay?latency(chosen):chosen?.online?'Test':'Retest';
-    $('status').innerHTML=`<div class="connection ${tone}">
+    const probe=chosen?`<button data-act="probe" data-val="${esc(chosen.id)}" class="check-one ${tested}" ${canProbe?'':'disabled'} aria-label="${probeLabel} · Test selected server">${icon('activity','small')}${probeLabel}</button>`:'';
+    if(dashboard()) {
+      $('status').innerHTML=`<div class="top-status">
+        ${btn(action,icon(action==='power'?'power':'right'),'','power '+(active?'':blocked?'problem':'off'),next)}
+        <div class="readout"><h1 tabindex="-1" class="${tone}">${state.mobile?'VPN':'Proxy'} ${active?'on':'off'}</h1>
+          ${btn('pick',`${chosen?flag(chosen.region):''}<span class="clamp">${automatic?esc(kind)+' · ':''}${esc(selection)}</span>${icon('down','small')}`,'','chosen','Change default server: '+selection)}
+        </div>${probe}
+        <div class="scope mono cyan">${state.servers.length} servers<small class="dim">${state.ruleCount.toLocaleString()} provider rules</small></div>
+      </div>
+      <div class="sub-status">
+        ${btn('coverage',state.mobile?icon('shield','cyan')+'Android VPN':icon('monitor','cyan')+coverage(),'','','Set up '+(state.mobile?'Android VPN':'an app'))}
+        ${state.mobile?btn('tailnet',`Tailscale · ${esc(state.tailscale||'Off')}`,'',state.tailscale==='Online'?'good':''):`<span>${icon('lock','small')}Tailnet separate</span>`}
+        ${active?`<span class="clock mono">${icon('clock','small')}<span id="time"></span></span>`:''}
+      </div>`;
+    } else {
+      $('status').innerHTML=`<div class="connection ${tone}">
       <h1 tabindex="-1">${indicator}</h1>
       <button class="connect" data-act="${action}">
         ${icon(action==='power'?'power':'right')}<span>${esc(next)}</span>
@@ -176,15 +194,16 @@
       <span class="scope-note">${context}</span></div>
       <div class="selection">
         ${btn('pick',`${chosen?flag(chosen.region):icon('servers','cyan')}<span class="identity"><small>${esc(kind)}</small><b class="clamp">${esc(selection)}</b></span>${icon('down','small cyan')}`,'','selected-server','Change default server: '+selection)}
-        ${chosen?`<button data-act="probe" data-val="${esc(chosen.id)}" class="check-one ${tested}" ${canProbe?'':'disabled'} aria-label="${probeLabel} · Test selected server">${icon('activity','small')}${probeLabel}</button>`:''}
+        ${probe}
       </div>`;
-    $('page').innerHTML=state.mobile?
-      btn('tailnet',`${icon('lock','small')}Tailscale<span class="grow"></span><b class="${state.tailscale==='Online'?'good':''}">${esc(state.tailscale||'Off')}</b>${icon('right','small')}`,'','access'):
-      btn('coverage',`${icon('monitor','small')}Set up an app<span class="grow"></span><span class="mono">${coverage()}</span>${icon('right','small')}`,'','access');
+      $('page').innerHTML=state.mobile?
+        btn('tailnet',`${icon('lock','small')}Tailscale<span class="grow"></span><b class="${state.tailscale==='Online'?'good':''}">${esc(state.tailscale||'Off')}</b>${icon('right','small')}`,'','access'):
+        btn('coverage',`${icon('monitor','small')}Set up an app<span class="grow"></span><span class="mono">${coverage()}</span>${icon('right','small')}`,'','access');
+    }
     clock();
     const short={Selective:'Only your rules use a server. Other traffic goes direct.',Smart:`Your rules first, then ${state.ruleCount.toLocaleString()} subscription rules.`,Global:'One server for public traffic, except Direct and Block rules.'};
     $('modes').innerHTML=modes.map(m=>`<button data-act="mode" data-val="${m}" aria-pressed="${m===state.mode}">${icon(m.toLowerCase())}${m}</button>`).join('')+
-      `<p class="mode-hint">${short[state.mode]}</p>`;
+      (dashboard()?'':`<p class="mode-hint">${short[state.mode]}</p>`);
   }
   function notices() {
     const last=state.running && state.events?.[0]?.time>=state.started ? state.events[0] : null;
@@ -197,8 +216,17 @@
       else if(state.selection.startsWith('region:')) warnings.push('No available favorite in this region. Retest or choose another server.');
       else warnings.push(chosen?.online===false?'Server test failed. Retest or choose another server.':'Default route unavailable. Choose another server.');
     } else if(last?.failed) warnings.push('Last connection failed. Open Activity for details.');
-    $('strip').hidden=!warnings.length;
-    $('strip').textContent=warnings.join(' ');
+    const strip=$('strip');
+    const summary=dashboard() && !warnings.length;
+    strip.hidden=!warnings.length && !summary;
+    if(summary) {
+      const active=state.running;
+      if(strip.classList.contains('summary-line') && strip.dataset.running===String(active)) return;
+      strip.dataset.running=active;
+      const text=state.mobile?'Other apps · IPv4 + IPv6':'Apps using this proxy';
+      strip.innerHTML=`${mini('activity',active?'LIVE':'IDLE')}<span class="grow">${text}</span>${btn('power',active?'Stop':state.mobile?'Connect':'Start proxy')}`;
+    } else strip.textContent=warnings.join(' ');
+    strip.classList.toggle('summary-line',summary);
   }
   function importButtons() {
     return (state.mobile?'':buttonRow('verge','Copy from Clash Verge','Use the selected profile without changing Clash','monitor',state.running))+
@@ -242,7 +270,7 @@
       if(tested<count) detail=`${count-tested} untested`;
       else if(state.lastTest) detail='<span>Last test </span>'+new Date(state.lastTest*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
     }
-    $('page').innerHTML=heading('Servers',btn('pick','Fastest by region '+icon('down','small')))+`<div class="tools">
+    $('page').innerHTML=(state.classic?'':heading('Servers',btn('pick','Fastest by region '+icon('down','small'))))+`<div class="tools">
       <button class="raised" data-act="favorites" aria-pressed="${!all}">Favorites ${count}</button>
       <button class="raised" data-act="all" aria-pressed="${all}">All ${state.servers.length}</button>
       <span class="groove"></span>${btn('regions','Regions '+icon('down','small'),'','raised region','Edit favorite regions')}
@@ -294,16 +322,21 @@
     const range=focusFind?[focus.selectionStart,focus.selectionEnd]:null;
     document.body.classList.toggle('phone',state.mobile||innerWidth<500);
     document.body.classList.toggle('belter',!state.classic);
+    document.body.classList.toggle('classic',state.classic);
+    if(state.classic && page==='Home') page='Servers';
+    artwork.hidden=!dashboard();
+    const beforeStrip=dashboard()?$('page'):$('modes');
+    if(beforeStrip.nextElementSibling!==$('strip')) beforeStrip.after($('strip'));
     $('loading').hidden=true;
     $('page').hidden=false;
     for(const id of ['status','modes','nav','strip']) $(id).hidden=!enabled();
     const home=enabled() && page==='Home';
     $('case').classList.toggle('home',home);
-    $('modes').hidden=!home;
+    $('modes').hidden=!home && !dashboard();
     if(enabled()) {
       status();
       if(!home) ({Servers:servers,Routes:routes,Activity:activity,Settings:settings})[page]();
-      $('nav').innerHTML=pages.map(n=>`<button data-act="page" data-val="${n}" ${page===n?'aria-current="page"':''}>${icon(n.toLowerCase())}${n}</button>`).join('');
+      $('nav').innerHTML=(state.classic?sections:pages).map(n=>`<button data-act="page" data-val="${n}" ${page===n?'aria-current="page"':''}>${icon(n.toLowerCase())}${n}</button>`).join('');
     } else settings();
     if($('list')) {
       $('list').scrollTop=top;

@@ -217,6 +217,68 @@ body.phone .tests{height:47px;padding:2px 6px;gap:7px}body.phone .tests button{f
 .live .appearance h3{flex:1;padding:0 4px;letter-spacing:1px}
 .live .appearance button{min-height:44px;padding:0 12px;color:var(--muted);font-size:14px;border:1px solid transparent}
 .live .appearance [aria-pressed=true]{background:#0e3145;color:var(--aqua);border-color:var(--aqua)}
+.live:not(.classic) .titlebar :is(.chev,.groove){display:none}
+/* Original dashboard: keep the full artwork, server list and power controls together. */
+.live.classic{
+  --lime:#bbff63;--aqua:#62f4dc;--muted:#bdbfd3;--purple:#9652fd;--yellow:#ffd864;
+  --metal:linear-gradient(#686b81,#4c4e64 47%,#313344);
+  --lines:repeating-linear-gradient(0deg,#161728 0 1px,#73768d 1px 2px,transparent 2px 4px);
+  background:#0a0a17;color:#f5f4ff
+}
+.classic #case,.classic dialog{
+  background:linear-gradient(103deg,#4b4e65,#383a50 18%,#51546a 48%,#37394e);
+  box-shadow:inset 1px 1px #e0e0ed,inset -1px -1px #0a0b18,inset 3px 3px 1px #8789a3,inset -3px -3px 1px #252637,0 0 0 2px #050511;
+  border-color:#11111e
+}
+.classic #case:before,.classic #case:after,.classic .titlebar .banner,.classic .wordmark:before{display:none}
+.classic .titlebar,.classic .dialog-top{background:linear-gradient(100deg,#131425,#30324b);border-color:#8587a2;box-shadow:inset 1px 1px 2px #05050e}
+.classic.phone #case .titlebar{padding-left:9px}
+.classic .titlebar .runway{flex:0 1 166px;height:36px;background:none}
+.classic .titlebar .wordmark{font:700 14px var(--mono);letter-spacing:.5px;color:#fff;text-shadow:none}
+.classic .titlebar #about,.classic .appearance [aria-pressed=true]{color:#efe4ff;background:#352666;border-color:#a980f6}
+.classic .screen,.classic .list,.classic .bar,.classic #body,.classic .summary,.classic .transfer,.classic #announce{
+  border-color:#171725;box-shadow:inset 1px 1px 2px #050510,-1px -1px 1px #191a29,1px 1px 1px #a1a2b9;
+  background:#0e0f1c;scrollbar-color:#696886 #151725
+}
+.classic .screen{background:linear-gradient(#090a14,#12131e)}
+.classic .power{background:radial-gradient(ellipse at 42% 28%,#565972,#212130 56%,#090915 59%,#12141c 61%,#a4ed53 63%,#1d2026 67%,#5a5c72 68%,#1c1d2d 72%);box-shadow:0 0 0 1px #787b94,0 0 0 4px #090910,0 0 12px #adff7222,inset 0 2px 3px #c4c6de}
+.classic .readout h1{text-transform:uppercase;margin:0}
+.classic .readout h1.good{background-image:repeating-linear-gradient(var(--lime) 0 2px,#a1e154 2px 3px)}
+.classic .chosen{max-width:100%;min-height:39px}
+.classic .scope small{display:block;margin-top:7px;font-size:11px}
+.classic .check-one{min-width:0;padding:0 8px;background:#24253a;border-color:#52546c;white-space:nowrap}
+.classic .bar>button,.classic .raised,.classic .bar#nav button,.classic select{
+  background:var(--metal);border:1px solid #171724;box-shadow:inset 1px 1px #aeb0c2,inset -1px -1px #202030;
+  color:#f5f4ff;text-shadow:1px 1px 1px #12112055
+}
+.classic .bar>button[aria-pressed=true],.classic .primary,.classic .tests .raised:not(:disabled){background:linear-gradient(#451b84,#8d51eb 46%,#7338c5 76%,#925af2);box-shadow:inset 0 0 5px #1f0f36,inset 0 0 0 1px #c9a2ff;color:white}
+.classic .bar#nav button[aria-current=page]{color:var(--aqua);background:linear-gradient(#202331,#111322);box-shadow:inset 0 2px var(--aqua)}
+.classic:not(.phone) .bar#nav{height:45px}
+.classic:not(.phone) .bar#nav button{flex-direction:row;font-size:14px}
+.classic .tools .raised[aria-pressed=true]{color:white;background:linear-gradient(#1d1c30,#29293b);border-color:#171724;box-shadow:inset 0 2px #ae8bff}
+.classic .tests{background:linear-gradient(#242539,#181a2b);border-color:#121322}
+.classic .route,.classic .row,.classic input{background:#0f101c;border-color:#343549}
+.classic .route:nth-child(even),.classic .row:nth-child(even){background:#181927}
+.classic .route:hover,.classic .row:hover{background:#28283f}
+.classic .row.chosen-row{background:linear-gradient(96deg,#8148db,#4c2687)}
+.classic .starred{color:var(--yellow)}
+.classic .identity small,.classic .chosen-row .identity small,.classic .return-home .clamp,.classic .info{color:#dedff1}
+.classic #strip.summary-line{color:#eeeefd;background:linear-gradient(100deg,#10111f,#191a29);border-color:#171725;padding-block:3px}
+.classic #strip .raised{min-height:36px}
+.classic.phone .top-status{gap:10px;padding-inline:11px}
+.classic.phone .sub-status>*{flex:1}
+.classic.phone #strip .raised,.classic.phone .sub-status{min-height:44px}
+.classic.phone #strip.summary-line{font-size:12px}
+@media(max-width:360px){.classic.phone .check-one .icon,.classic.phone #strip .caption{display:none}}
+@media(max-height:650px),(max-width:390px) and (max-height:710px){
+  .classic #case>.banner,.classic #strip.summary-line{display:none}
+}
+@media(max-height:600px){
+  .classic .searchline+.tests{display:none}
+}
+@media(max-height:520px){
+  .classic #case:not(.home){min-height:480px}
+}
 /* Belter: smoked glass over a backlit amber chassis. All glass marks are static. */
 .live.belter{
   --aqua:#ffb44e;--lime:#8ee7c5;--muted:#c0b5a6;--yellow:#ff956a;

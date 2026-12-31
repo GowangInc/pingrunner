@@ -250,7 +250,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        browser.evaluateJavascript("(() => { const x = document.querySelector('dialog[open] [data-act=close]') || document.querySelector('#nav:not([hidden]) [data-val=Home]:not([aria-current])'); if (x) x.click(); return !!x; })()",
+        browser.evaluateJavascript("(() => { const x = document.querySelector('dialog[open] [data-act=close]') || document.querySelector('#nav:not([hidden]) button:first-child:not([aria-current])'); if (x) x.click(); return !!x; })()",
             result -> { if (!"true".equals(result)) moveTaskToBack(true); });
     }
 

@@ -2,22 +2,22 @@
 
 Pingrunner runs a local HTTP/SOCKS5 proxy on Linux and macOS, and a VPN with optional Tailscale access on Android. Import a Clash subscription, test your Favorites and choose which server handles an app or a website. Clash does not need to be running.
 
-**[Download 3.0.6 for Linux, macOS or Android](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.6)** · [Build from source](#build-locally) · [GPL-3.0-only](LICENSE)
+**[Download 3.0.7 for Linux, macOS or Android](https://github.com/GowangInc/pingrunner/releases/tag/v3.0.7)** · [Build from source](#build-locally) · [GPL-3.0-only](LICENSE)
 
 | Platform | Download and run |
 | --- | --- |
-| Linux x86-64 | [Linux ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.6/Pingrunner-Linux-v3.zip) · Extract and run `./pingrunner`. Requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. |
-| macOS 13+, Apple silicon and Intel | [Universal Mac ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.6/Pingrunner-macOS-v3.zip) · Extract and open Pingrunner.app. Ad-hoc signed, not Apple notarized. |
-| Android 10+, arm64 and x86-64 | [Android APK](https://github.com/GowangInc/pingrunner/releases/download/v3.0.6/Pingrunner-Android-v3.apk) · Use a test device with local access. The release signature differs from local development builds. |
+| Linux x86-64 | [Linux ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.7/Pingrunner-Linux-v3.zip) · Extract and run `./pingrunner`. Requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. |
+| macOS 13+, Apple silicon and Intel | [Universal Mac ZIP](https://github.com/GowangInc/pingrunner/releases/download/v3.0.7/Pingrunner-macOS-v3.zip) · Extract and open Pingrunner.app. Ad-hoc signed, not Apple notarized. |
+| Android 10+, arm64 and x86-64 | [Android APK](https://github.com/GowangInc/pingrunner/releases/download/v3.0.7/Pingrunner-Android-v3.apk) · Use a test device with local access. The release signature differs from local development builds. |
 
-Compare the download with [SHA256SUMS](https://github.com/GowangInc/pingrunner/releases/download/v3.0.6/SHA256SUMS) before opening. On Linux use `sha256sum filename`; on macOS use `shasum -a 256 filename`. Never uninstall a working VPN to resolve a signature mismatch.
+Compare the download with [SHA256SUMS](https://github.com/GowangInc/pingrunner/releases/download/v3.0.7/SHA256SUMS) before opening. On Linux use `sha256sum filename`; on macOS use `shasum -a 256 filename`. Never uninstall a working VPN to resolve a signature mismatch.
 
-Choose **Settings → Appearance → Belter** for amber glass with a hairline crack, or **Original** for the blue interface. Switching styles keeps the VPN and routes intact. On Android, the banner scrolls twice when you open the app, then rests to save power. Tap it to pause or resume continuous motion.
+Choose **Settings → Appearance → Original** for the purple desktop-style dashboard. The power button, routing modes and server list share one screen. **Belter** keeps the large dial and cracked amber glass, with servers on a separate tab. Switching layouts keeps the VPN and routes intact. On Android, the title scrolls twice, then rests to save power. Tap it to pause or resume continuous motion.
 
 <p align="center">
   <img src="ui/screenshots/android-home.png" width="31%" alt="Belter Home with amber glass and a cracked screen">
   <img src="ui/screenshots/android-settings.png" width="31%" alt="Settings with the Original and Belter appearance switch">
-  <img src="ui/screenshots/android-original.png" width="31%" alt="Original blue Home with the same server and mode">
+  <img src="ui/screenshots/android-original.png" width="31%" alt="Original dashboard with the full Pingrunner banner, power button and Favorites list">
 </p>
 
 <details>
@@ -34,12 +34,12 @@ Both screenshots use a test profile. The Android emulator is connected to an iso
 ## Connect
 
 1. Choose **Import HTTPS link** or **Open Clash YAML**. On desktop, **Copy from Clash Verge** reads the selected profile and, when available, its HTTPS refresh link. It does not change Verge.
-2. On **Home**, tap **Connect** on Android or **Start proxy** on desktop. Pingrunner uses your saved server or region immediately. **Test** beside the server and **Servers → Test favorites** are optional.
+2. Tap the power button on **Home** (Belter) or **Servers** (Original). Pingrunner uses your saved server or region immediately. **Test** beside the server and **Servers → Test favorites** are optional.
 3. On desktop, choose **Set up an app**. Set the HTTP or SOCKS5 proxy **in the app you want to route** to `127.0.0.1:9368`. Use remote DNS with SOCKS5. No system proxy, DNS setting or existing listener is replaced. Other local processes can use the listener while it is on.
 4. Android asks for VPN permission the first time or if permission was revoked. Approve only when you can safely use the VPN slot. Pingrunner captures IPv4 and IPv6 from other apps, subject to Android exclusions. Enable **Settings → VPN notifications** to see the default server, ping, download (↓) and upload (↑) rates. Expand for mode, uptime and **Stop**. Rates cover traffic routed through Pingrunner, including direct routes. Ping is the TCP round-trip time to the default relay, sampled from authenticated connections. A dash means no sample yet. No extra test traffic is sent.
 5. Open **Activity** to see which rule and server handled a connection. A successful dial does not prove the site replied. **Explain route** predicts a decision without making a request or looking up a name.
 
-Tap the status bar on any other tab to return to **Home**. Android Back closes a dialog first, then returns to Home. **Settings → Refresh subscription** updates a linked profile. **Replace profile** imports a different subscription or file and resets custom routes and Favorites. A failed download or invalid replacement leaves the last profile intact.
+Tap the status bar to return to the power button. Android Back closes a dialog first, then returns to **Home** (Belter) or **Servers** (Original). **Settings → Refresh subscription** updates a linked profile. **Replace profile** imports a different subscription or file and resets custom routes and Favorites. A failed download or invalid replacement leaves the last profile intact.
 
 Closing the desktop window keeps the proxy running. Use the tray or menu bar to reopen it, or quit to stop it. On restart, the saved profile, server choice and mode load with routing off.
 
@@ -55,7 +55,7 @@ Starting with 3.0.5, the progress bar shows how much of the package has arrived,
 
 Linux and macOS use the matching ZIP, verify the SHA-256 digest, and stage a replacement before closing the app. The original app directory is retained as a sibling backup. Linux requires a standalone extracted Pingrunner directory; macOS requires a writable app bundle and validates the replacement bundle signature and identity. If the directory contains unrelated files, the install refuses and leaves the existing app unchanged. Install from the verified archive manually if necessary. No administrator access is requested. The encrypted app data is stored outside the replaced directory. The updater restarts the app, not the VPN/proxy.
 
-The browser-only offline demo is not an installed app and has no automatic updater. Release maintainers must preserve the platform asset names in the download table, use monotonically increasing release tags and Android version codes, and keep the same Android release signer. Current application version: 3.0.6; Android version code: 9.
+The browser-only offline demo is not an installed app and has no automatic updater. Release maintainers must preserve the platform asset names in the download table, use monotonically increasing release tags and Android version codes, and keep the same Android release signer. Current application version: 3.0.7; Android version code: 10.
 
 ### Using Tailscale
 
