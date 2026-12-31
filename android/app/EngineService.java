@@ -30,6 +30,15 @@ public final class EngineService extends VpnService {
     private volatile boolean stopping;
     private ParcelFileDescriptor tun;
     private Platform platform;
+    private final android.os.Handler shade = new android.os.Handler(android.os.Looper.getMainLooper());
+    // The engine resolves names and tests on its own schedule; this only mirrors what the app shows.
+    private final Runnable shadeTick = new Runnable() {
+        @Override public void run() {
+            if (live != EngineService.this || stopping) return;
+            refreshShade();
+            shade.postDelayed(this, SHADE_INTERVAL_MS);
+        }
+    };
 
     // Called only on the main thread; another app’s VPN need not be stopped for an update.
     static boolean idleForUpdate() { return live == null && pending == null; }
@@ -59,6 +68,7 @@ public final class EngineService extends VpnService {
         } catch (Exception unavailable) { return false; }
     }
 
+    private static final long SHADE_INTERVAL_MS = 5000;
     static void launch(Context app, Consumer<String> receiver) {
         if (live != null || pending != null) {
             receiver.accept(Host.error("A VPN session is already active or changing. Check its status."));
@@ -101,7 +111,7 @@ public final class EngineService extends VpnService {
             PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
             PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, EngineService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
             startForeground(1, new Notification.Builder(this, channel).setSmallIcon(getApplicationInfo().icon)
-                .setContentTitle("Pingrunner VPN").setContentText("Tap to view routing status").setContentIntent(open)
+                .setContentTitle("Pingrunner VPN").setContentText("Starting").setContentIntent(open)
                 .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "Stop", stop).build())
                 .setOngoing(true).build());
         } catch (RuntimeException failed) {
@@ -112,6 +122,60 @@ public final class EngineService extends VpnService {
         live = this;
         Host.queue.execute(() -> startEngine(receiver));
         return START_NOT_STICKY;
+    }
+
+    // Keeps the shade useful without opening the app: which server, which mode, how long.
+    private void refreshShade() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("op", "state").put("mobile", true).put("unmetered", false);
+        } catch (org.json.JSONException never) { return; }
+        Host.request(this, request, null, null, reply -> {
+            if (stopping) return;
+            try {
+                JSONObject state = new JSONObject(reply).getJSONObject("state");
+                if (!state.getBoolean("running")) return;
+                showShade(shadeDetail(state));
+            } catch (org.json.JSONException stale) { /* The session ended between polls; the next tick is the arbiter. */ }
+        });
+    }
+
+    private String shadeDetail(JSONObject state) {
+        JSONObject current = state.optJSONObject("current");
+        String server = current == null ? "" : current.optString("server");
+        if (server.isEmpty() || current != null && current.optBoolean("blocked")) server = pickSelection(state);
+        String testing = state.optBoolean("testing") ? "Testing " + state.optInt("finished") + "/" + state.optInt("total") + " · " : "";
+        return testing + server + " · " + state.optString("mode") + " · " + uptime(state.optLong("started"));
+    }
+
+    private static String pickSelection(JSONObject state) {
+        String selection = state.optString("selection");
+        if (selection.startsWith("server:") || selection.startsWith("fav:")) {
+            String id = selection.substring(selection.indexOf(':') + 1);
+            org.json.JSONArray servers = state.optJSONArray("servers");
+            if (servers != null) for (int i = 0; i < servers.length(); i++) {
+                JSONObject s = servers.optJSONObject(i);
+                if (s != null && id.equals(s.optString("id")) && s.optBoolean("favorite", true)) return s.optString("name");
+            }
+        }
+        if (selection.startsWith("region:")) return selection.substring("region:".length()) + " · fastest favorite";
+        return "Default server";
+    }
+
+    private static String uptime(long started) {
+        if (started <= 0) return "just now";
+        long seconds = Math.max(0, System.currentTimeMillis() / 1000 - started);
+        return String.format("%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    }
+
+    private void showShade(String detail) {
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, EngineService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder shade = new Notification.Builder(this, "vpn").setSmallIcon(getApplicationInfo().icon)
+            .setContentTitle("Pingrunner VPN").setContentText(detail).setStyle(new Notification.BigTextStyle().bigText(detail))
+            .setContentIntent(open).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "Stop", stop).build())
+            .setOngoing(true).setOnlyAlertOnce(true);
+        getSystemService(NotificationManager.class).notify(1, shade.build());
     }
 
     private boolean canEstablish() {
@@ -130,6 +194,7 @@ public final class EngineService extends VpnService {
                 reply = Host.publish(response);
                 if (!stopping && response.optString("error").isEmpty() && response.getJSONObject("state").getBoolean("running")) {
                     Host.reply(receiver, reply);
+                    shade.post(shadeTick);
                     return;
                 }
                 if (stopping) reply = Host.error("VPN start cancelled.");
@@ -176,6 +241,7 @@ public final class EngineService extends VpnService {
 
     private void finishSession() {
         stopping = true;
+        shade.removeCallbacksAndMessages(null);
         closeTunnel();
         if (platform != null) platform.closeDefaultInterfaceMonitor(null);
         if (live == this) {
