@@ -7,7 +7,7 @@ private typealias Object = [String: Any]
 private let maxFile = 2 * 1024 * 1024
 private let maxReply = 6 * 1024 * 1024
 private let maxSnapshot = 5 * 1024 * 1024 - 128
-private let operations: Set<String> = ["state", "preview", "apply", "cancel", "explain", "test", "auto", "start", "stop", "refresh", "file", "link", "verge"]
+private let operations: Set<String> = ["state", "preview", "apply", "cancel", "explain", "test", "auto", "start", "stop", "refresh", "file", "link", "verge", "updateCheck", "updateDownload"]
 private enum Failure: Error { case invalid, storage, restore, transport }
 
 private func json(_ value: Any) throws -> String {
@@ -158,6 +158,7 @@ private final class Session {
     private var child: Child?
     private var snapshot: Snapshot?
     private var saveFailed = false
+    private var updateOffer: Object?
 
     func open() -> String? {
         do {
@@ -195,11 +196,76 @@ private final class Session {
         snapshot = nil
     }
 
-    func respond(_ raw: String, prompt: (String) -> Selection, warn: (String) -> Void) -> String {
+    private func updateProcess(_ args: [String]) throws -> (Process, FileHandle) {
+        guard let executable = Bundle.main.executableURL else { throw Failure.transport }
+        let proc = Process()
+        let pipe = Pipe()
+        proc.executableURL = executable.deletingLastPathComponent().appendingPathComponent("pingrunner-core")
+        proc.arguments = args
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        try proc.run()
+        return (proc, pipe.fileHandleForReading)
+    }
+
+    private func updateCommand(_ args: [String]) throws -> Object {
+        let (proc, pipe) = try updateProcess(args)
+        let data = pipe.readDataToEndOfFile()
+        proc.waitUntilExit()
+        guard data.count <= 65536,
+              let result = try JSONSerialization.jsonObject(with: data) as? Object else { throw Failure.transport }
+        return result
+    }
+
+    private func update(_ op: String, confirm: (String) -> Bool, quit: () -> Void) -> String {
+        do {
+            if op == "updateCheck" {
+                let offer = try updateCommand(["--update-check"])
+                if let error = offer["error"] as? String { return failure(error) }
+                updateOffer = (offer["available"] as? Bool == true) ? offer : nil
+                return try json(["version": 1, "update": offer])
+            }
+            guard let offer = updateOffer, let tag = offer["tag"] as? String, let digest = offer["digest"] as? String else {
+                return failure("Check for updates first.")
+            }
+            guard let core = child, let state = try core.exchange(["version": 1, "op": "state"])["state"] as? Object,
+                  state["running"] as? Bool == false, !saveFailed else {
+                return failure("Stop Pingrunner and make sure settings are saved before updating.")
+            }
+            guard confirm(tag) else { return failure("Update cancelled.") }
+            let manager = FileManager.default
+            let cache = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let dir = cache.appendingPathComponent("org.pingrunner.update/" + UUID().uuidString, isDirectory: true)
+            try manager.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let downloaded = try updateCommand(["--update-download", tag, digest, dir.path])
+            if let error = downloaded["error"] as? String { return failure(error) }
+            guard let archive = downloaded["path"] as? String else { throw Failure.transport }
+            let (helper, pipe) = try updateProcess(["--update-install", archive, digest, Bundle.main.bundleURL.path, String(ProcessInfo.processInfo.processIdentifier)])
+            var line = Data()
+            while let byte = try pipe.read(upToCount: 1), !byte.isEmpty, byte.first != 10 {
+                guard line.count < 65536 else { throw Failure.transport }
+                line.append(byte)
+            }
+            guard let result = try JSONSerialization.jsonObject(with: line) as? Object, result["ready"] as? Bool == true else {
+                helper.waitUntilExit()
+                return failure("Cannot stage replacement in this location. Verified archive saved in: " + dir.path)
+            }
+            // The helper waits for the current process to exit before swapping bundles.
+            quit()
+            return try json(["version": 1, "update": ["ready": true]])
+        } catch {
+            return failure("Could not verify or stage the update. The existing app is unchanged.")
+        }
+    }
+
+    func respond(_ raw: String, prompt: (String) -> Selection, warn: (String) -> Void,
+                 confirmUpdate: (String) -> Bool, quitForUpdate: () -> Void) -> String {
         guard raw.utf8.count <= 16384, let body = try? decode(Data(raw.utf8)),
               let op = body["op"] as? String, operations.contains(op) else {
             return failure("Invalid Pingrunner request.")
         }
+        if op == "updateCheck" || op == "updateDownload" { return update(op, confirm: confirmUpdate, quit: quitForUpdate) }
         guard let core = child else { return failure("The Pingrunner core is unavailable. Quit and reopen Pingrunner.") }
         var message = body.filter { ["version", "op", "revision", "edit", "flow", "id"].contains($0.key) }
         if ["file", "link", "verge"].contains(op) {
@@ -395,6 +461,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 DispatchQueue.main.sync { self.prompt(op) }
             }, warn: { text in
                 DispatchQueue.main.async { self.notice(text) }
+            }, confirmUpdate: { tag in
+                DispatchQueue.main.sync {
+                    guard !self.quitting else { return false }
+                    let alert = NSAlert()
+                    alert.messageText = "Install Pingrunner " + tag + "?"
+                    alert.informativeText = "The app will verify the release, then close and reopen. The previous app is backed up and your encrypted profile is retained."
+                    alert.addButton(withTitle: "Install")
+                    alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+                    return alert.runModal() == .alertFirstButtonReturn
+                }
+            }, quitForUpdate: {
+                DispatchQueue.main.async { NSApp.terminate(nil) }
             })
             let literal = try! json(response).replacingOccurrences(of: "\u{2028}", with: "\\u2028").replacingOccurrences(of: "\u{2029}", with: "\\u2029")
             DispatchQueue.main.async {

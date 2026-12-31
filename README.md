@@ -29,6 +29,16 @@ Both screenshots use a test profile. The Android emulator is connected to an iso
 
 Closing the desktop window keeps the proxy running. Use the tray or menu bar to reopen it, or quit to stop it. On restart, the profile loads with routing off. **Settings → Refresh subscription** updates a linked profile. A failed download or invalid replacement leaves the last profile intact.
 
+### Update Pingrunner itself
+
+Open **Settings → Check for app updates** (also in Help). This queries only the public GitHub release API for this repository. It never uploads your profile or subscription, and does not install prereleases or older versions over a stable build. A missing platform asset or SHA-256 digest blocks the download. If GitHub's anonymous API limit is exhausted, the updater checks the same repository's latest-release redirect and published SHA256SUMS instead. A changed release requires checking again.
+
+Stop Pingrunner before choosing **Download and install**. First make sure you can access the device locally. On Android, allow installs from Pingrunner in Android settings if prompted, then confirm the system installer. The APK must have the same package ID and signing certificate, a higher Android version code, and the advertised version. Local test builds and release-signed builds are not interchangeable. Never uninstall a working app to get around a signature mismatch.
+
+Linux and macOS use the matching ZIP, verify the SHA-256 digest, and stage a replacement before closing the app. The original app directory is retained as a sibling backup. Linux requires a standalone extracted Pingrunner directory; macOS requires a writable app bundle and validates the replacement bundle signature and identity. If the directory contains unrelated files, the install refuses and leaves the existing app unchanged. Install from the verified archive manually if necessary. No administrator access is requested. The encrypted app data is stored outside the replaced directory. The updater restarts the app, not the VPN/proxy.
+
+The browser-only offline demo is not an installed app and has no automatic updater. Release maintainers must preserve the platform asset names in the download table, use monotonically increasing release tags and Android version codes, and keep the same Android release signer. Current application version: 3.0.2; Android version code: 5.
+
 ### Using Tailscale
 
 On desktop, keep the existing Tailscale client and bypass the app proxy for peers, private names and local services. Pingrunner blocks tailnet addresses, `ts.net` and single-label peer names inside the proxy so they cannot reach a public relay. Local IP addresses go direct. It does not advertise routes or accept incoming peer connections.

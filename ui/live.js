@@ -77,7 +77,7 @@
     waiting=null;
     let r;
     try { r=JSON.parse(text); } catch { reject(Error('Could not read the engine response.')); return; }
-    if(r?.version!==1 || (!r.state && !r.error)) {reject(Error('Incompatible engine response.'));return;}
+    if(r?.version!==1 || (!r.state && !r.error && !r.update)) {reject(Error('Incompatible engine response.'));return;}
     if(r.state) { state=r.state; revision=r.revision; }
     if(r.error) reject(Error(r.error)); else resolve(r);
   }
@@ -164,6 +164,7 @@
       ${enabled()?buttonRow('regions','Favorite regions',regionCodes().filter(c=>state.regions[c]).join(' · ') || 'Individual stars only','star'):''}
       ${enabled()?buttonRow('undo','Restore previous settings',state.undo?'Keep current prices and health':'No previous changes','clock',!state.undo):''}
       ${enabled()?'<div class="empty">'+(state.running?'Stop before replacing this profile.':'Replacing the profile resets custom routes and Favorites.')+'</div>':''}
+      ${buttonRow('updateCheck','Check for app updates','Download a verified GitHub release','activity')}
       ${importButtons()}<div class="empty">${saved}</div></div>`;
   }
   function servers() {
@@ -337,10 +338,26 @@
     if(a==='close' && pendingStart) { finish(); return; }
     if(waiting) return;
     switch(a) {
-      case 'about': return modal('Using Pingrunner',`<p class="info mono">Version ${esc(state.version||'3.0.1')}</p><p>${state.mobile?'Start the Android VPN to route other apps.':'Start the proxy and set it up in each app you want to route.'}</p><p><b>Test &amp; start</b> checks an untested server before starting. To skip this check, open the default server menu. Tests use subscription data.</p>
+      case 'about': return modal('Using Pingrunner',`<p class="info mono">Version ${esc(state.version||'3.0.2')}</p><p>${state.mobile?'Start the Android VPN to route other apps.':'Start the proxy and set it up in each app you want to route.'}</p><p><b>Test &amp; start</b> checks an untested server before starting. To skip this check, open the default server menu. Tests use subscription data.</p>
         <p><b>Test favorites</b> checks HTTPS response times, two servers at a time. Lower is faster. A failed server stays blocked until it passes.</p>
         <p>Tap the default server to follow the fastest favorite in a region, or select a row to keep one server. Auto 5m repeats tests while this window is visible${state.mobile?' on an unmetered network':''} and backs off after failures.</p>
-        ${btn('coverage',state.mobile?'VPN and Tailscale':'Set up an app','','raised primary')}${btn('close','Close')}`);
+        ${btn('coverage',state.mobile?'VPN and Tailscale':'Set up an app','','raised primary')}${btn('updateCheck','Check for updates','','raised')}${btn('close','Close')}`);
+      case 'updateCheck': {
+        modal('App updates','<p>Checking the latest stable GitHub release…</p>');
+        const {update}=await send('updateCheck');
+        if(!update.available) return modal('App updates',`<p>Pingrunner ${esc(update.current||state.version)} has no newer stable release available.</p>${btn('close','Close')}`);
+        return modal('App update available',`<p>Installed: <b>${esc(update.current)}</b><br>Available: <b>${esc(update.tag)}</b> · ${(update.size/1048576).toFixed(1)} MiB</p><p>The download is verified against GitHub’s SHA-256 digest. Profiles and settings are stored separately.</p>${state.running?'<p class="info">Stop Pingrunner before updating, and make sure you have local access.</p>':btn('updateDownload','Download and install','','raised primary')}${btn('close','Close')}`);
+      }
+      case 'updateDownload': {
+        modal('App update','<p>Downloading and verifying the release. Keep Pingrunner open.</p>');
+        try {
+          const {update}=await send('updateDownload');
+          return modal('App update',`<p>${update.installedPrompt?'Confirm the upgrade in Android’s installer.':'The verified replacement is ready. Pingrunner will close and reopen.'}</p>${btn('close','Close')}`);
+        } catch(e) {
+          modal('App update',`<p>Update not installed.</p>${btn('updateDownload','Retry download and install','','raised')}${btn('updateCheck','Check again')}${btn('close','Close')}`);
+          report(e);return;
+        }
+      }
       case 'coverage': return showCoverage();
       case 'close': if(pendingPreview) {await send('cancel'); render(true);} finish(); return;
       case 'page': return navigate(v);

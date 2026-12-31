@@ -25,7 +25,7 @@ from gi.repository import Gdk, GLib, Gtk, WebKit2
 
 ASSETS = Path(__file__).resolve().parent
 PAGE = (ASSETS / 'Pingrunner.html').as_uri()
-OPS = {'state', 'preview', 'apply', 'cancel', 'explain', 'test', 'auto', 'start', 'stop', 'refresh', 'file', 'link', 'verge'}
+OPS = {'state', 'preview', 'apply', 'cancel', 'explain', 'test', 'auto', 'start', 'stop', 'refresh', 'file', 'link', 'verge', 'updateCheck', 'updateDownload'}
 MAX_REQUEST = 16 * 1024
 MAX_SNAPSHOT = 5 * 1024 * 1024 - 128
 MAX_REPLY = 6 * 1024 * 1024
@@ -91,6 +91,7 @@ class Core:
     lock = None
     snapshot = None
     failed_save = False
+    update_offer = None
 
     def close(self):
         if self.process is not None:
@@ -155,6 +156,49 @@ class Core:
         finally:
             Path(temp).unlink(missing_ok=True)
 
+    def update_command(self, *args, timeout=330):
+        proc = subprocess.run([str(ASSETS / 'pingrunner-core'), *args], capture_output=True, timeout=timeout)
+        result = json.loads(proc.stdout)
+        if proc.returncode or not isinstance(result, dict) or 'error' in result:
+            raise RequestError(result.get('error', 'Update failed. Try again.'))
+        return result
+
+    def update(self, op):
+        try:
+            if op == 'updateCheck':
+                offer = self.update_command('--update-check', timeout=25)
+                self.update_offer = offer if offer.get('available') else None
+                return encode({'version': 1, 'update': offer})
+            if not self.update_offer:
+                return error('Check for updates first.')
+            current = self.exchange({'version': 1, 'op': 'state'}).get('state')
+            if not isinstance(current, dict) or current.get('running') or self.failed_save:
+                return error('Stop Pingrunner and make sure settings are saved before updating.')
+            if not on_main(confirm_update, self.update_offer['tag']):
+                return error('Update cancelled.')
+            folder = Path(GLib.get_user_cache_dir()) / 'pingrunner'
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            download = tempfile.mkdtemp(prefix='update-', dir=folder)
+            offer = self.update_offer
+            verified = self.update_command('--update-download', offer['tag'], offer['digest'], download)
+            if quitting:
+                return error('Update cancelled; the verified package was saved.')
+            child = subprocess.Popen([str(ASSETS / 'pingrunner-core'), '--update-install',
+                                      verified['path'], offer['digest'], str(ASSETS), str(os.getpid())],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     start_new_session=True)
+            line = child.stdout.readline(65537)
+            result = json.loads(line)
+            if not result.get('ready'):
+                child.wait(timeout=5)
+                return error((result.get('error') or 'Cannot install in this directory.') +
+                             ' Verified archive saved in: ' + download)
+            # A successful staging handshake is required before closing the current app.
+            GLib.idle_add(quit_app)
+            return encode({'version': 1, 'update': {'ready': True}})
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, RequestError) as exc:
+            return error(str(exc) if isinstance(exc, RequestError) else 'Could not verify or stage the update. The existing app is unchanged.')
+
     def handle(self, raw):
         try:
             msg = request(raw)
@@ -163,6 +207,8 @@ class Core:
         if self.process is None:
             return error('The Pingrunner core is unavailable. Quit and reopen Pingrunner.')
         op = msg['op']
+        if op in ('updateCheck', 'updateDownload'):
+            return self.update(op)
         if op in ('verge', 'file', 'link'):
             value = on_main(prompt, op)
             if value is None:
@@ -249,6 +295,18 @@ def notice(text):
                                buttons=Gtk.ButtonsType.OK, text=text)
     dialog.connect('response', lambda d, *_: d.destroy())
     dialog.show_all()
+
+
+def confirm_update(tag):
+    dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.QUESTION,
+                               buttons=Gtk.ButtonsType.NONE, text='Install Pingrunner ' + tag + '?')
+    dialog.format_secondary_text('The app will download and verify the release, then close and restart. The previous app is backed up. Profiles and system settings are unchanged.')
+    dialog.add_buttons('Cancel', Gtk.ResponseType.CANCEL, 'Install', Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.CANCEL)
+    try:
+        return dialog.run() == Gtk.ResponseType.OK and not quitting
+    finally:
+        dialog.destroy()
 
 
 def prompt(op):

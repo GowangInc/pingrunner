@@ -9,8 +9,8 @@ export CACHE
 .PHONY: check demo demo-linux demo-android demo-mac-inputs interface linux android mac-inputs app-check inspect latency source verify parity mobile lab
 check:
 	go mod verify
-	go test -count=1 ./policy ./desktop ./cmd/demo ./cmd/latency
-	go vet ./policy ./desktop ./cmd/inspect ./cmd/demo ./cmd/latency ./checks
+	go test -count=1 ./policy ./desktop ./cmd/demo ./cmd/latency ./updates
+	go vet ./policy ./desktop ./cmd/inspect ./cmd/demo ./cmd/latency ./checks ./updates
 	python3 -B checks/public_test.py
 	python3 -B tools/check-public.py source
 

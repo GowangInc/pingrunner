@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"pingrunner/updates"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +18,7 @@ import (
 
 const Port = 9368
 const MaxRequest = 5 << 20
-const AppVersion = "3.0.1"
+const AppVersion = updates.Version
 
 // Native requests are serialized. Packet dispatch takes an immutable plan
 // under mu and releases it before dialing, resolving or relaying any bytes.

@@ -31,6 +31,9 @@ public final class EngineService extends VpnService {
     private ParcelFileDescriptor tun;
     private Platform platform;
 
+    // Called only on the main thread; another app’s VPN need not be stopped for an update.
+    static boolean idleForUpdate() { return live == null && pending == null; }
+
     static boolean available(Context context) {
         try {
             if (context.getSystemService(UserManager.class).hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)) return false;

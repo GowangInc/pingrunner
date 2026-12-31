@@ -16,7 +16,7 @@ work=$(mktemp -d "$cache/$mode.XXXXXXXX")
 cp -a "$module/." "$work/"
 chmod u+w "$work" "$work/experimental" "$work/experimental/libbox" "$work/go.mod" "$work/go.sum"
 mkdir -p "$work/pingrunner/"{engine,desktop,cmd/core,checks}
-cp -r go.mod go.sum policy "$work/pingrunner/"
+cp -r go.mod go.sum policy updates "$work/pingrunner/"
 cp desktop/discover.go "$work/pingrunner/desktop/"
 cp checks/*.go checks/routes.json "$work/pingrunner/checks/"
 if [[ $mode != lab ]]; then

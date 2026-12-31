@@ -42,6 +42,7 @@ public final class MainActivity extends Activity {
     private JSONObject picking;
     private AlertDialog dialog;
     private Tailnet tailnet;
+    private Update updater;
     private boolean busy, starting;
 
     @Override public void onCreate(Bundle saved) {
@@ -138,6 +139,10 @@ public final class MainActivity extends Activity {
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true), FILE);
                     break;
+                case "updateCheck":
+                    updater = new Update(this, this::reply); updater.check(); break;
+                case "updateDownload":
+                    if (updater == null) reply(Host.error("Check for updates first.")); else updater.download(); break;
                 case "link": showLink(request); break;
                 case "start": review(); break;
                 case "tailnet":

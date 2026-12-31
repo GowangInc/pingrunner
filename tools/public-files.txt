@@ -85,3 +85,9 @@ android/lab/AndroidManifest.xml
 android/lab/MainActivity.java
 android/lab/EngineService.java
 android/lab/Platform.java
+updates/release.go
+updates/release_test.go
+updates/install.go
+updates/install_test.go
+android/app/Update.java
+android/app/UpdateProvider.java

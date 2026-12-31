@@ -3,8 +3,10 @@
 package mobile
 
 import (
+	"encoding/json"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"pingrunner/engine"
+	"pingrunner/updates"
 )
 
 // Client is owned by the application, not by a single activity or WebView.
@@ -42,4 +44,23 @@ func (c *Client) Devices() (string, error) { return c.core.Devices() }
 
 func (c *Client) Share(self, peer string, port int32) error {
 	return c.core.Share(self, peer, int(port))
+}
+
+// Update functions are invoked by the native host, never by arbitrary WebView URLs.
+func CheckUpdate(current string) (string, error) {
+	result, err := updates.Check("android", current)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(result)
+	return string(b), err
+}
+
+func DownloadUpdate(current, tag, digest, dir string) (string, error) {
+	result, err := updates.Download("android", current, tag, digest, dir)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(result)
+	return string(b), err
 }
